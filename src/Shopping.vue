@@ -2,42 +2,73 @@
 import { computed, nextTick, ref } from "vue";
 import { ShoppingBasket } from "@lucide/vue";
 import { quantity } from "./amount";
-import { shoppingLink } from "./shopping";
+import { shoppingItems, shoppingLink, shoppingSource } from "./shopping";
+import { direct, memoUrl, saveToMemo } from "./family";
 import type { Recipe } from "./api";
 const props = defineProps<{ recipe: Recipe; people: number }>();
-// 未設定ならボタンを出さない
-const memo = import.meta.env.VITE_SHOPPING_MEMO_URL;
 const open = ref(false),
   picked = ref<number[]>([]),
+  fresh = ref(false),
+  state = ref<"pick" | "saving" | "added" | "created" | "failed">("pick"),
   sheet = ref<HTMLDialogElement>();
 const all = computed(
   () => picked.value.length === props.recipe.ingredients.length,
 );
+// 再試行で二重に登録しないよう、開いてから閉じるまで同じ ID を使う
+let memo = "",
+  ids: string[] = [];
 async function show() {
   picked.value = [];
+  fresh.value = false;
+  state.value = "pick";
+  memo = crypto.randomUUID();
+  ids = props.recipe.ingredients.map(() => crypto.randomUUID());
   open.value = true;
   await nextTick();
   sheet.value?.showModal();
 }
 function close() {
+  if (state.value === "saving") return;
   sheet.value?.close();
   open.value = false;
 }
 function toggleAll() {
   picked.value = all.value ? [] : props.recipe.ingredients.map((_, n) => n);
 }
-function send() {
+function openMemo() {
   window.open(
-    shoppingLink(memo, props.recipe, props.people, picked.value),
+    shoppingLink(
+      memoUrl,
+      shoppingSource(props.recipe, props.people),
+      shoppingItems(props.recipe, props.people, picked.value),
+    ),
     "_blank",
     "noopener,noreferrer",
   );
   close();
 }
+async function save() {
+  if (!direct) return openMemo();
+  const order = [...picked.value].sort((a, b) => a - b);
+  const labels = shoppingItems(props.recipe, props.people, order);
+  state.value = "saving";
+  try {
+    state.value = await saveToMemo(
+      {
+        memo,
+        source: shoppingSource(props.recipe, props.people),
+        items: order.map((n, i) => [ids[n], labels[i]]),
+      },
+      fresh.value,
+    );
+  } catch {
+    state.value = "failed";
+  }
+}
 </script>
 <template>
   <button
-    v-if="memo && recipe.ingredients.length"
+    v-if="memoUrl && recipe.ingredients.length"
     class="shopping-open"
     @click="show"
   >
@@ -53,25 +84,66 @@ function send() {
   >
     <div class="row">
       <h3>買いたい材料を選ぶ</h3>
-      <button @click="close">閉じる</button>
+      <button :disabled="state === 'saving'" @click="close">閉じる</button>
     </div>
-    <div class="row">
-      <small v-if="recipe.servings">{{ people }}人分</small>
-      <button class="pick-all" @click="toggleAll">
-        {{ all ? "すべて外す" : "すべて選ぶ" }}
-      </button>
+    <div v-if="state === 'added' || state === 'created'" role="status">
+      <p>
+        {{
+          state === "added"
+            ? `今の買い物リストに${picked.length}品を追加しました。`
+            : `新しい買い物リストに${picked.length}品を保存しました。`
+        }}
+      </p>
+      <button class="primary wide" @click="close">レシピに戻る</button>
     </div>
-    <label class="row line check" v-for="(i, n) in recipe.ingredients"
-      ><input type="checkbox" v-model="picked" :value="n" /><span>{{
-        i.name
-      }}</span
-      ><b>{{ quantity(i, recipe.servings, people) }}</b></label
-    >
-    <button class="primary wide" :disabled="!picked.length" @click="send">
-      {{
-        picked.length ? `${picked.length}品を家族めもに送る` : "家族めもに送る"
-      }}
-    </button>
-    <small>家族めもが開きます。内容を確認して保存してください。</small>
+    <template v-else>
+      <fieldset :disabled="state !== 'pick'">
+        <div class="row">
+          <small v-if="recipe.servings">{{ people }}人分</small>
+          <button class="pick-all" @click="toggleAll">
+            {{ all ? "すべて外す" : "すべて選ぶ" }}
+          </button>
+        </div>
+        <label class="row line check" v-for="(i, n) in recipe.ingredients"
+          ><input type="checkbox" v-model="picked" :value="n" /><span>{{
+            i.name
+          }}</span
+          ><b>{{ quantity(i, recipe.servings, people) }}</b></label
+        >
+        <label v-if="direct" class="row check fresh"
+          ><input type="checkbox" v-model="fresh" /><span
+            >買い残しがあっても新しいリストにする</span
+          ></label
+        >
+      </fieldset>
+      <template v-if="state === 'failed'">
+        <p role="alert">
+          保存を確認できませんでした。もう一度試すか、家族めもを開いて保存してください。
+        </p>
+        <button class="primary wide" @click="save">もう一度試す</button>
+        <button class="shopping-open" @click="openMemo">
+          家族めもを開いて保存
+        </button>
+      </template>
+      <template v-else>
+        <button
+          class="primary wide"
+          :disabled="!picked.length || state === 'saving'"
+          @click="save"
+        >
+          {{
+            state === "saving"
+              ? "保存しています"
+              : (picked.length ? `${picked.length}品を` : "") +
+                (direct ? "家族めもに保存" : "家族めもに送る")
+          }}
+        </button>
+        <small>{{
+          direct
+            ? "買い残しのあるリストがあれば、そこに追加します。"
+            : "家族めもが開きます。内容を確認して保存してください。"
+        }}</small>
+      </template>
+    </template>
   </dialog>
 </template>

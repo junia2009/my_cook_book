@@ -1,7 +1,8 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { randomUUID } from "node:crypto";
-let supabaseOrigin = "";
+let supabaseOrigin = "",
+  memoOrigins = "";
 export default defineConfig({
   base: "./",
   plugins: [
@@ -21,12 +22,16 @@ export default defineConfig({
           );
         }
         supabaseOrigin = new URL(url).origin;
+        // 家族めもへ直接保存する設定があるときだけ通信を許可する
+        if (config.env.VITE_SHOPPING_FIREBASE_KEY)
+          memoOrigins =
+            " https://identitytoolkit.googleapis.com https://firestore.googleapis.com";
       },
       transformIndexHtml(html, ctx) {
         if (ctx.server) return html;
         return html.replace(
           "<head>",
-          `<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' ${supabaseOrigin}; form-action 'self'; worker-src 'self'">`,
+          `<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' ${supabaseOrigin}${memoOrigins}; form-action 'self'; worker-src 'self'">`,
         );
       },
       generateBundle(_, bundle) {

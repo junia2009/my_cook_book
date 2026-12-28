@@ -757,6 +757,16 @@ i {
   border: 1px solid #b0a791;
   color: var(--green);
 }
+.shopping fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.shopping .fresh {
+  margin-top: 10px;
+  color: #746f63;
+}
 .shopping .pick-all {
   margin-left: auto;
   color: var(--green);

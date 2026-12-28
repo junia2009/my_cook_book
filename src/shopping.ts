@@ -1,18 +1,192 @@
 import { quantity, type Ingredient } from "./amount.ts";
-// 家族めもの受け取り形式。# 以降はサーバーに送信されない。
-// https://github.com/junia2009/family-memo#他のアプリからの買い物リスト連携
-export function shoppingLink(
-  base: string,
-  recipe: { title: string; servings: number; ingredients: Ingredient[] },
+// 家族めも（https://github.com/junia2009/family-memo）へ買い物リストを渡す。
+type Source = { title: string; servings: number; ingredients: Ingredient[] };
+
+export function shoppingItems(
+  recipe: Source,
   people: number,
   picked: number[],
 ) {
-  const list = {
-    v: 1,
-    title: `${recipe.title}${recipe.servings ? ` ${people}人分` : ""}の買い物`,
-    items: recipe.ingredients
-      .filter((_, n) => picked.includes(n))
-      .map((i) => `${i.name} ${quantity(i, recipe.servings, people)}`.trim()),
-  };
+  return recipe.ingredients.flatMap((i, n) =>
+    picked.includes(n)
+      ? [`${i.name} ${quantity(i, recipe.servings, people)}`.trim()]
+      : [],
+  );
+}
+export function shoppingSource(recipe: Source, people: number) {
+  return `${recipe.title}${recipe.servings ? ` ${people}人分` : ""}`;
+}
+// 直接保存できないときのリンク。# 以降はサーバーに送信されない。
+export function shoppingLink(base: string, source: string, items: string[]) {
+  const list = { v: 1, title: `${source}の買い物`, items };
   return `${base}#shopping=${encodeURIComponent(JSON.stringify(list))}`;
+}
+
+type Value = {
+  stringValue?: string;
+  booleanValue?: boolean;
+  integerValue?: string;
+  mapValue?: { fields?: Record<string, Value> };
+};
+type Doc = {
+  name: string;
+  createTime: string;
+  fields?: Record<string, Value>;
+};
+const text = (stringValue: string): Value => ({ stringValue });
+const int = (n: number): Value => ({ integerValue: String(n) });
+const map = (fields: Record<string, Value>): Value => ({
+  mapValue: { fields },
+});
+const itemsOf = (doc: Doc) =>
+  Object.values(doc.fields?.items?.mapValue?.fields ?? {}).map(
+    (i) => i.mapValue?.fields ?? {},
+  );
+
+// 買い残しのあるリストのうち最新のもの。家族めもの findOpenShopping と同じ条件。
+export function openList(docs: Doc[]) {
+  return docs
+    .filter((d) =>
+      itemsOf(d).some((i) => i.text?.stringValue && !i.done?.booleanValue),
+    )
+    .sort((a, b) => b.createTime.localeCompare(a.createTime))[0];
+}
+
+export type Draft = { memo: string; source: string; items: [string, string][] };
+
+// 本人の Google 認証で家族めもに保存する。閲覧と書き込みの可否は家族めも側のルールが判定する。
+export function memoClient(key: string, project: string, send = fetch) {
+  const root = `projects/${project}/databases/(default)/documents`;
+  const api = `https://firestore.googleapis.com/v1/${root}`;
+  let session: { google: string; token: string; uid: string } | undefined;
+
+  async function call<T>(url: string, body?: object, token?: string) {
+    const response = await send(url, {
+      method: body ? "POST" : "GET",
+      headers: {
+        ...(body && { "Content-Type": "application/json" }),
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null);
+      throw Error(detail?.error?.status || detail?.error?.message || "FAILED");
+    }
+    return (await response.json()) as T;
+  }
+
+  async function signIn(google: string) {
+    if (session?.google === google) return session;
+    const result = await call<{ idToken?: string; localId: string }>(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${encodeURIComponent(key)}`,
+      {
+        postBody: new URLSearchParams({
+          access_token: google,
+          providerId: "google.com",
+        }).toString(),
+        requestUri: "http://localhost",
+        returnSecureToken: true,
+        returnIdpCredential: false,
+      },
+    );
+    if (!result.idToken) throw Error("UNAUTHENTICATED");
+    return (session = { google, token: result.idToken, uid: result.localId });
+  }
+
+  // 同じ draft で再試行しても、項目やメモは二重にならない
+  async function save(google: string, draft: Draft, fresh: boolean) {
+    const { token, uid } = await signIn(google);
+    const profile = await call<Doc>(
+      `${api}/userProfiles/${uid}`,
+      undefined,
+      token,
+    );
+    const author = profile.fields?.userName;
+    if (!author?.stringValue) throw Error("NOT_FOUND");
+
+    const rows = await call<{ document?: Doc }[]>(
+      `${api}:runQuery`,
+      {
+        structuredQuery: {
+          from: [{ collectionId: "memos" }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: "shopping" },
+              op: "EQUAL",
+              value: { booleanValue: true },
+            },
+          },
+        },
+      },
+      token,
+    );
+    const docs = rows.flatMap((r) => (r.document ? [r.document] : []));
+    const name = `${root}/memos/${draft.memo}`;
+    // 前回の応答だけが届かなかった場合は、作成済みのメモを使う
+    const target =
+      docs.find((d) => d.name === name) ?? (fresh ? undefined : openList(docs));
+    const start = target
+      ? Math.max(
+          -1,
+          ...itemsOf(target).map((i) => Number(i.order?.integerValue ?? 0)),
+        ) + 1
+      : 0;
+    const items = Object.fromEntries(
+      draft.items.map(([id, label], n) => [
+        id,
+        map({
+          text: text(label),
+          done: { booleanValue: false },
+          order: int(start + n),
+          from: text(draft.source),
+        }),
+      ]),
+    );
+    const now = (fieldPath: string) => ({
+      fieldPath,
+      setToServerValue: "REQUEST_TIME",
+    });
+    const readBy = { arrayValue: { values: [author] } };
+    const existing = target?.fields?.items?.mapValue?.fields ?? {};
+    if (target && draft.items.every(([id]) => id in existing)) return "added";
+    const write = target
+      ? {
+          update: {
+            name: target.name,
+            fields: { items: map(items), readBy },
+          },
+          updateMask: {
+            fieldPaths: [
+              ...draft.items.map(([id]) => `items.\`${id}\``),
+              "readBy",
+            ],
+          },
+          updateTransforms: [now("updatedAt")],
+          currentDocument: { exists: true },
+        }
+      : {
+          update: {
+            name,
+            fields: {
+              title: text("買い物リスト"),
+              content: text(""),
+              shopping: { booleanValue: true },
+              items: map(items),
+              pinned: { booleanValue: false },
+              color: { nullValue: null },
+              imageUrls: { arrayValue: {} },
+              author,
+              deviceId: text("cookbook"),
+              readBy,
+            },
+          },
+          updateTransforms: [now("createdAt"), now("updatedAt")],
+          currentDocument: { exists: false },
+        };
+    await call(`${api}:commit`, { writes: [write] }, token);
+    return target ? "added" : "created";
+  }
+  return { save, clear: () => (session = undefined) };
 }

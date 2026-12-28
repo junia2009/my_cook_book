@@ -18,6 +18,7 @@ import {
   Clock,
 } from "@lucide/vue";
 import { client, rpc, type Entry, type Book } from "./api";
+import { setGoogleToken } from "./family";
 import { turn, stopTurn, reduced } from "./motion";
 import { indexBook, search, terms, normalize } from "./search";
 import { quantity } from "./amount";
@@ -127,6 +128,7 @@ function reset() {
   newName.value = rename.value = "";
 }
 function clear() {
+  setGoogleToken();
   epoch++;
   stopTurn();
   reset();
@@ -426,8 +428,9 @@ async function bootstrap() {
     return;
   }
   if (code) {
-    const { error: e } = await client.auth.exchangeCodeForSession(code);
+    const { data, error: e } = await client.auth.exchangeCodeForSession(code);
     if (e) throw e;
+    setGoogleToken(data.session.provider_token);
   }
   const session = (await client.auth.getSession()).data.session;
   client.auth.onAuthStateChange((event) => {
