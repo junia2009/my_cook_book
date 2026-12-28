@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 import os, time, uuid
 
 with sync_playwright() as p:
@@ -139,6 +139,9 @@ with sync_playwright() as p:
         click("レシピを書く")
         check()
         page.get_by_placeholder("例　鶏の照り焼き").fill("鶏の照り焼き")
+        picker = page.get_by_role("combobox", name="分類")
+        assert picker.input_value() == ""
+        picker.select_option("主菜")
         page.get_by_label("何人分").fill("2")
         page.get_by_placeholder("材料名").fill("鶏肉")
         page.get_by_placeholder("分量").fill("300")
@@ -151,6 +154,8 @@ with sync_playwright() as p:
         page.get_by_label("上へ").click()
         click("この料理本に保存")
         page.get_by_label("人数を増やす").click()
+        page.locator(".description .rubric").get_by_text("主菜").wait_for()
+        assert recipes[0]["data"]["category"] == "主菜"
         page.get_by_text("450g").wait_for()
         check()
         click("作り始める")
@@ -207,6 +212,7 @@ with sync_playwright() as p:
         delay = True
         for i in range(8):
             data = dict(recipes[0]["data"], title=f"生姜と新玉ねぎの香ばしい炊き込みごはん {i}", cover="", thumb="")
+            data["category"] = ["ご飯", "ごはん", "家族の定番"][i % 3]
             if i == 0:
                 data["ingredients"] = data["ingredients"] + [
                     dict(data["ingredients"][0], name=name)
@@ -293,6 +299,13 @@ with sync_playwright() as p:
         page.emulate_media(reduced_motion="no-preference")
         print("swipe ok")
         click("目次")
+        tabs = page.locator(".cats button")
+        tabs.first.wait_for()
+        assert [name.strip() for name in tabs.all_text_contents()] == ["すべて", "ご飯", "主菜", "家族の定番"]
+        click("ご飯")
+        expect(page.locator(".recipe")).to_have_count(6)
+        click("すべて")
+        expect(page.locator(".recipe")).to_have_count(9)
         click("材料から探す")
         query = page.get_by_label("材料名で探す")
         query.fill("鶏肉　タマネギ")
@@ -325,6 +338,12 @@ with sync_playwright() as p:
         click("目次")
         last.wait_for()
         print("navigation ok")
+        page.locator(".recipe").nth(3).click()
+        click("編集")
+        assert picker.input_value() == "家族の定番"
+        picker.select_option("副菜")
+        assert picker.input_value() == "副菜"
+        print("category edit ok")
     except Exception:
         print(page.locator("body").inner_text()[:450])
         raise
