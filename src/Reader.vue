@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onUnmounted } from "vue";
+import { ref, computed, onUnmounted, nextTick } from "vue";
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,6 +10,7 @@ import {
   BookOpen,
   Sun,
 } from "@lucide/vue";
+import { reduced } from "./motion";
 import Print from "./Print.vue";
 import Photo from "./Photo.vue";
 import { quantity } from "./amount";
@@ -29,6 +30,41 @@ const people = ref(d.value.servings),
 const wanted = ref(false),
   awake = ref(false),
   hint = ref("");
+const forward = ref(true);
+const tray = ref<HTMLElement>();
+function outside(event: MouseEvent) {
+  const box = tray.value?.getBoundingClientRect();
+  if (
+    box &&
+    (event.clientY < box.top ||
+      event.clientX < box.left ||
+      event.clientX > box.right)
+  )
+    void closeMaterials();
+}
+async function showMaterials() {
+  materials.value = true;
+  await nextTick();
+  if (tray.value instanceof HTMLDialogElement) tray.value.showModal();
+}
+async function closeMaterials() {
+  const dialog = tray.value;
+  if (dialog instanceof HTMLDialogElement) {
+    if (!reduced() && dialog.animate) {
+      await dialog
+        .animate(
+          [
+            { translate: "0 0", opacity: 1 },
+            { translate: "0 24px", opacity: 0 },
+          ],
+          { duration: 145, easing: "ease-in", fill: "forwards" },
+        )
+        .finished.catch(() => {});
+    }
+    dialog.close();
+  }
+  materials.value = false;
+}
 let lock: WakeLockSentinel | undefined;
 async function light() {
   if (!wanted.value || document.hidden || lock) return;
@@ -66,12 +102,13 @@ function end() {
   materials.value = false;
   people.value = d.value.servings;
   checks.value = [];
-  window.scrollTo(0, 0);
+  nextTick(() => window.scrollTo(0, 0));
 }
 function jump(n: number) {
+  forward.value = n > index.value;
   index.value = n;
   materials.value = false;
-  window.scrollTo(0, 0);
+  nextTick(() => window.scrollTo(0, 0));
 }
 document.addEventListener("visibilitychange", light);
 onUnmounted(() => {
@@ -134,18 +171,26 @@ function exit() {
       <Sun />{{ awake ? "点灯を解除" : "画面を点けたまま" }}</button
     ><small>{{ hint }}</small>
     <p v-if="people !== d.servings">
-      材料は{{ people }}人分。手順は元の{{ d.servings }}人分です。
+      材料は<span class="measure" :key="people">{{ people }}人分</span
+      >。手順は元の{{ d.servings }}人分です。
     </p>
-    <Photo
-      v-if="d.steps[index].photo"
-      :path="d.steps[index].photo"
-      :alt="'手順' + (index + 1)"
-    />
-    <p class="instruction">{{ d.steps[index].text }}</p>
+    <div
+      :key="index"
+      class="instruction-page"
+      :class="{ previous: !forward }"
+      aria-live="polite"
+    >
+      <Photo
+        v-if="d.steps[index].photo"
+        :path="d.steps[index].photo"
+        :alt="'手順' + (index + 1)"
+      />
+      <p class="instruction">{{ d.steps[index].text }}</p>
+    </div>
     <nav class="controls">
       <button :disabled="!index" @click="jump(index - 1)">
         <ChevronLeft />前へ</button
-      ><button @click="materials = true"><BookOpen />材料</button
+      ><button @click="showMaterials"><BookOpen />材料</button
       ><button
         class="primary"
         @click="index === d.steps.length - 1 ? end() : jump(index + 1)"
@@ -154,17 +199,21 @@ function exit() {
       </button>
     </nav>
   </template>
-  <section
+  <component
+    :is="materials ? 'dialog' : 'section'"
+    ref="tray"
     v-if="index < 0 || materials"
+    aria-label="材料"
     class="pantry"
     :class="{ sheet: materials }"
-    @keydown.esc="materials = false"
+    @cancel.prevent="closeMaterials"
+    @click.self="materials && outside($event)"
   >
     <div class="row">
       <h3>
         材料 <small>{{ checks.length }} / {{ d.ingredients.length }}</small>
       </h3>
-      <button v-if="materials" @click="materials = false">手順に戻る</button>
+      <button v-if="materials" @click="closeMaterials">手順に戻る</button>
     </div>
     <div v-if="d.servings" class="row portions">
       <div>
@@ -175,7 +224,7 @@ function exit() {
         >
           <Minus />
         </button>
-        {{ people }}人分
+        <span class="measure" :key="people">{{ people }}人分</span>
         <button
           aria-label="人数を増やす"
           :disabled="people >= 99"
@@ -195,9 +244,11 @@ function exit() {
       ><input type="checkbox" v-model="checks" :value="n" /><span>{{
         i.name
       }}</span
-      ><b>{{ quantity(i, d.servings, people) }}</b></label
+      ><b :key="people" class="measure">{{
+        quantity(i, d.servings, people)
+      }}</b></label
     >
-  </section>
+  </component>
   <template v-if="index < 0">
     <div class="steps">
       <h3>作り方</h3>

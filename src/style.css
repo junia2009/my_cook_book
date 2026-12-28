@@ -825,24 +825,6 @@ progress {
   background: var(--green);
   color: white;
 }
-.pantry.sheet {
-  position: fixed;
-  inset: 0;
-  margin: 0;
-  background: var(--paper);
-  z-index: 2;
-  overflow: auto;
-  padding: 20px max(5vw, (100vw - 680px)/2);
-}
-.sheet .row:first-child {
-  position: sticky;
-  top: -20px;
-  background: var(--paper);
-  padding: 14px 0;
-}
-body:has(.sheet) {
-  overflow: hidden;
-}
 .editorbook {
   font-size: 14px;
   color: var(--green);
@@ -1371,25 +1353,6 @@ textarea {
     font-size: 16px;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .jacket,
-  .library,
-  .spread,
-  .instruction {
-    animation: opening 0.26s ease-out;
-  }
-  @keyframes opening {
-    from {
-      opacity: 0.35;
-      transform: translateY(5px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-}
-
 .edithead {
   position: sticky;
   top: 0;

@@ -1,0 +1,319 @@
+/* One continuous opening state, independent of the number of network calls. */
+:root {
+  --settle: cubic-bezier(0.2, 0.74, 0.2, 1);
+  --glide: cubic-bezier(0.32, 0.02, 0.14, 1);
+}
+.arrival {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  color: var(--green);
+  font: 600 16px var(--serif);
+  letter-spacing: 0.1em;
+  gap: 18px;
+}
+.folio {
+  width: 70px;
+  height: 44px;
+  position: relative;
+  perspective: 200px;
+  margin-bottom: 6px;
+}
+.folio:before,
+.folio:after,
+.folio i {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 50%;
+  border: 2px solid var(--green);
+  border-bottom-width: 5px;
+  background: #f6eed8;
+  border-radius: 4px 6px 1px 1px;
+  transform-origin: left bottom;
+  transform: skewY(-7deg);
+}
+.folio:before {
+  inset: 0 50% 0 0;
+  transform: skewY(7deg);
+  transform-origin: right bottom;
+}
+.folio i {
+  z-index: 1;
+  border-width: 1px;
+  background: var(--paper);
+  border-color: #946f3c;
+}
+.folio i:after {
+  content: "";
+  position: absolute;
+  inset: 9px 6px;
+  background: repeating-linear-gradient(#d7c596 0 1px, transparent 1px 5px);
+}
+.progress {
+  inset: 0 0 auto;
+  height: 3px;
+  padding: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: transparent;
+}
+.progress:after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: #a33720;
+}
+.pantry.sheet {
+  position: fixed;
+  margin: auto auto 0;
+  bottom: 0;
+  top: auto;
+  width: min(100%, 690px);
+  max-height: 86svh;
+  border: none;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 16px 16px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px calc(24px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 50px #14231b22;
+}
+.pantry.sheet::backdrop {
+  background: #14231b77;
+}
+.sheet .row:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  padding: 16px 0 8px;
+}
+body:has(.sheet[open]) {
+  overflow: hidden;
+}
+.front:has(.ink-photo, .loading) {
+  height: clamp(200px, 45svh, 440px);
+  aspect-ratio: 1.35;
+}
+.front :is(.ink-photo, .loading) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+.instruction-page :is(.ink-photo, .loading) {
+  margin: 12px auto;
+  width: 100%;
+  height: 36svh;
+  object-fit: contain;
+}
+.loading {
+  display: block;
+  background-color: #eee5ce;
+}
+@media (max-width: 799px) {
+  .front:has(.ink-photo, .loading) {
+    height: auto;
+    aspect-ratio: 1.12;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio i {
+    animation: leaf 1.65s var(--glide) infinite;
+  }
+  .folio i:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+  .folio i:last-child {
+    animation-delay: 0.32s;
+  }
+  .arrival > * {
+    animation: appear 210ms ease 100ms both;
+  }
+  .progress:after {
+    width: 36%;
+    animation: working 1.1s ease-in-out infinite;
+  }
+  .loading {
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  .ink-photo {
+    animation: appear 185ms ease-out;
+  }
+  html:not([data-navigated]) main:is(.index, .shelf) > section {
+    animation: arrive 320ms var(--settle);
+  }
+  html:not([data-navigated]) :is(.jacket, .library) {
+    transform-origin: 10% 50%;
+    animation: unfold 380ms var(--settle);
+  }
+  ::view-transition {
+    pointer-events: none;
+  }
+  button,
+  .picker {
+    transition:
+      transform 0.14s var(--settle),
+      background-color 0.16s,
+      color 0.16s;
+  }
+  button:active:not(:disabled),
+  .picker:active {
+    transform: scale(0.96);
+  }
+  .recipe:active:not(:disabled) {
+    transform: scale(0.986);
+  }
+  .library .binding:active:not(:disabled) {
+    transform: perspective(650px) rotateY(-6deg) scale(0.97);
+    transform-origin: 5% center;
+  }
+  .library .opening:after {
+    animation: ribbon 0.8s ease-in-out infinite alternate;
+    transform-origin: top;
+  }
+  .cats button {
+    transition:
+      color 0.18s,
+      border-color 0.18s;
+  }
+  .check {
+    transition: background-color 0.23s;
+  }
+  .check:has(:checked) {
+    background: #21503f0a;
+  }
+  .check input:checked {
+    animation: mark 0.24s var(--settle);
+  }
+  .measure {
+    display: inline-block;
+    animation: arrive 0.2s var(--settle);
+  }
+  .cookprogress progress::-webkit-progress-value {
+    transition: width 0.3s var(--glide);
+  }
+  .instruction-page {
+    --from: 28px;
+    animation: advance 245ms var(--settle);
+  }
+  .instruction-page.previous {
+    --from: -28px;
+  }
+  .pantry.sheet[open] {
+    animation: slide-up 0.28s var(--settle);
+  }
+  .pantry.sheet::backdrop {
+    animation: appear 0.22s ease;
+  }
+  html[data-turn] .library .opening .print,
+  html[data-turn] .jacket .print {
+    view-transition-name: bookplate;
+  }
+  html[data-turn="forward"] .chosen .caption b,
+  html[data-turn="back"] .chosen .caption b,
+  html[data-turn] .description h2 {
+    view-transition-name: dish;
+  }
+  ::view-transition-group(bookplate),
+  ::view-transition-group(dish) {
+    animation-duration: 300ms;
+    animation-timing-function: var(--glide);
+  }
+  ::view-transition-old(dish),
+  ::view-transition-new(dish) {
+    height: 100%;
+    object-fit: contain;
+    object-position: left center;
+  }
+  ::view-transition-old(root) {
+    animation: none;
+  }
+  ::view-transition-new(root) {
+    animation: advance 0.27s var(--settle) both;
+    --from: 24px;
+  }
+  html[data-turn="back"]::view-transition-new(root) {
+    --from: -21px;
+  }
+  html[data-turn="layout"]::view-transition-new(root) {
+    animation: appear 0.18s ease both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .picker,
+  .picture img {
+    transition: none !important;
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
+@keyframes leaf {
+  0%,
+  10% {
+    transform: skewY(-7deg) rotateY(0);
+  }
+  72%,
+  100% {
+    transform: skewY(7deg) rotateY(-180deg);
+  }
+}
+@keyframes working {
+  from {
+    transform: translateX(-105%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pulse {
+  50% {
+    background-color: #f7f0e0;
+  }
+}
+@keyframes ribbon {
+  to {
+    transform: scaleY(1.25);
+  }
+}
+@keyframes mark {
+  0% {
+    transform: scale(0.76);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0.42;
+    translate: 0 7px;
+  }
+}
+@keyframes unfold {
+  from {
+    transform: perspective(900px) rotateY(-6deg);
+    opacity: 0.6;
+  }
+}
+@keyframes advance {
+  from {
+    opacity: 0;
+    translate: var(--from) 0;
+  }
+}
+@keyframes slide-up {
+  from {
+    translate: 0 85%;
+  }
+}
