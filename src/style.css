@@ -752,6 +752,21 @@ i {
   text-decoration: line-through;
   color: #746f63;
 }
+.shopping-open {
+  width: 100%;
+  border: 1px solid #b0a791;
+  color: var(--green);
+}
+.shopping .pick-all {
+  margin-left: auto;
+  color: var(--green);
+}
+/* 買いたい材料の選択なので、調理中のチェックと違って取り消し線は付けない */
+.shopping .check:has(:checked) span,
+.shopping .check:has(:checked) b {
+  text-decoration: none;
+  color: var(--ink);
+}
 input[type="checkbox"] {
   accent-color: var(--green);
   width: 20px;

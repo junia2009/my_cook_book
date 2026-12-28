@@ -1,5 +1,6 @@
 from playwright.sync_api import sync_playwright, expect
-import os, time, uuid
+from urllib.parse import unquote
+import json, os, time, uuid
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))
@@ -158,6 +159,26 @@ with sync_playwright() as p:
         assert recipes[0]["data"]["category"] == "主菜"
         page.get_by_text("450g").wait_for()
         check()
+        # Shopping starts with nothing picked and never touches cooking checks.
+        click("買い物メモを作る")
+        sheet = page.locator("dialog.shopping")
+        send = sheet.locator("button.primary")
+        assert send.is_disabled()
+        sheet.locator(".check input").check()
+        check()
+        page.context.route("https://memo0901-7138a.web.app/**", lambda r: r.fulfill(body="memo"))
+        with page.expect_popup() as popup:
+            send.click()
+        popup.value.wait_for_load_state()
+        link = popup.value.url
+        assert link.startswith("https://memo0901-7138a.web.app/#shopping=")
+        assert json.loads(unquote(link.split("=", 1)[1])) == dict(
+            v=1, title="鶏の照り焼き 3人分の買い物", items=["鶏肉 450g"]
+        )
+        popup.value.close()
+        sheet.wait_for(state="detached")
+        assert not page.locator(".pantry .check input").first.is_checked()
+        print("shopping ok")
         click("作り始める")
         page.get_by_text("切る").wait_for()
         # A short, text-only step must still turn from the top of the paper

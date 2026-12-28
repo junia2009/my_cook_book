@@ -8,6 +8,7 @@
 2. 「レシピを書く」で完成写真、材料、手順と写真を保存します。分量の欄に「1/2」、単位の欄に「大さじ」のように分けて入れます。
 3. 目次の共有ボタンで相手の Google メールと権限を指定し、リンクを本人に渡します。自動送信はしません。リンクは72時間有効で、本人が承諾すると失効します。
 4. 「作り始める」で工程ごとに表示します。人数の調整、材料チェック、点灯維持は端末上の一時操作です。通信が必要です。
+5. 「買い物メモを作る」で買いたい材料を選ぶと、[家族めも](https://github.com/junia2009/family-memo)に買い物リストとして送れます。人数調整後の分量で、料理名と選んだ材料だけをリンクに載せて渡します。保存は家族めも側で確認してから行います。家族めもの利用を許可された人だけが使えます。
 
 ## 開発
 
@@ -29,7 +30,7 @@ insert into cookbook.creators(email) values(lower('owner@example.com')) on confl
 5. 管理者専用のスケジューラーから毎日、関数 URL /functions/v1/photo 宛てに Authorization ヘッダーを Bearer と CLEANUP_SECRET の値で指定して POST します。秘密値はサーバーの秘密ストアに保管します。processed が100なら再実行します。期限切れ招待、30日経過したごみ箱、90日経過した操作ログ、24時間以上経過した未参照写真を清掃します。失敗時は再試行します。スケジュール設定なしでは物理削除されません。
 6. .env.example を .env.local にコピーし VITE_SUPABASE_URL と VITE_SUPABASE_PUBLISHABLE_KEY（sb_publishable_ で始まる公開用キー）を設定します。Google の秘密情報、管理鍵、清掃用秘密値はフロントエンドにも Git にも入れません。
 7. GitHub Pages の Source に GitHub Actions を指定します。main への push でテストとビルドを行い、dist のみを公開します。公開先は https://junia2009.github.io/my_cook_book/ です。この URL を末尾の / を含めて Supabase の Site URL と Redirect URLs に登録します。写真関数の APP_ORIGIN は https://junia2009.github.io が既定です。他のオリジンを使う場合は変更してください。
-8. .env.production に含めるのはブラウザに公開するプロジェクト URL と publishable key だけです。別環境ではビルド時の環境変数で上書きしてください。GitHub Pages は _headers を処理しないため、ビルド時に CSP を HTML に追加します。同じドメインの他アプリとは完全に隔離できません。信頼できないアプリを同居させないでください。
+8. .env.production に含めるのはブラウザに公開するプロジェクト URL と publishable key だけです。別環境ではビルド時の環境変数で上書きしてください。VITE_SHOPPING_MEMO_URL は買い物リストの送り先（家族めもの URL、末尾の / を含む）で、空ならボタンを表示しません。GitHub Pages は _headers を処理しないため、ビルド時に CSP を HTML に追加します。同じドメインの他アプリとは完全に隔離できません。信頼できないアプリを同居させないでください。
 
 ## 検証と制約
 

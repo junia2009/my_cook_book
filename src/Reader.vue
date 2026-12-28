@@ -14,6 +14,7 @@ import Pager from "./Pager.vue";
 import { reduced } from "./motion";
 import Print from "./Print.vue";
 import Photo from "./Photo.vue";
+import Shopping from "./Shopping.vue";
 import { quantity } from "./amount";
 import type { Entry, Role } from "./api";
 const props = defineProps<{
@@ -321,6 +322,7 @@ function exit() {
       >
     </component>
     <template v-if="index < 0">
+      <Shopping :recipe="d" :people="people" />
       <div class="steps">
         <h3>作り方</h3>
         <section v-for="(s, n) in d.steps" class="line step">
