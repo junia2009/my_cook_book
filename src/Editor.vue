@@ -2,6 +2,7 @@
 import { ref, onUnmounted } from "vue";
 import { Plus, ArrowUp, ArrowDown, X, Camera } from "@lucide/vue";
 import { rpc, upload, type Entry, type Recipe } from "./api";
+import { categories } from "./categories";
 import Print from "./Print.vue";
 import Photo from "./Photo.vue";
 const props = defineProps<{ book: string; entry?: Entry; latest?: Entry }>();
@@ -23,6 +24,11 @@ const data = ref<Recipe>(
         steps: [step()],
       },
 );
+// Only this recipe can keep its original free-form category.
+const originalCategory = data.value.category;
+const legacyCategory = categories.some((c) => c === originalCategory)
+  ? ""
+  : originalCategory;
 const busy = ref(false),
   error = ref("");
 const previews = ref<Record<string, string>>({});
@@ -137,11 +143,17 @@ async function save() {
           </div>
         </div>
         <label
-          >分類<input
-            v-model.trim="data.category"
-            maxlength="24"
-            placeholder="主菜、おやつ など"
-        /></label>
+          >分類
+          <select v-model="data.category" aria-label="分類">
+            <option value="">未分類</option>
+            <option v-for="name in categories" :key="name" :value="name">
+              {{ name }}
+            </option>
+            <option v-if="legacyCategory" :value="legacyCategory">
+              {{ legacyCategory }}（以前の分類）
+            </option>
+          </select>
+        </label>
         <div class="pair">
           <label
             >何人分<input

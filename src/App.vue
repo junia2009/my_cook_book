@@ -24,6 +24,7 @@ import { quantity } from "./amount";
 import Print from "./Print.vue";
 import Pager from "./Pager.vue";
 import Reader from "./Reader.vue";
+import { categoryName, usedCategories } from "./categories";
 import Editor from "./Editor.vue";
 import Photo from "./Photo.vue";
 import Sharing from "./Sharing.vue";
@@ -59,9 +60,9 @@ const sort = ref("recent");
 const latest = computed(() =>
   active.value.find((r) => r.id === entry.value?.id),
 );
-const categories = computed(() => [
-  ...new Set(active.value.map((r) => r.data.category).filter(Boolean)),
-]);
+const categories = computed(() =>
+  usedCategories(active.value.map((r) => r.data.category)),
+);
 const numberTag = (i: number) => String(i + 1).padStart(2, "0");
 const ingredientsOnly = ref(false);
 const selected = ref<{ key: string; name: string }[]>([]);
@@ -198,6 +199,9 @@ type Contents = {
 function fillBook(b: Book, result: Contents) {
   Object.assign(b, { role: result.role, name: result.name });
   storageWarning.value = result.storageWarning;
+  // Normalize only the loaded copy. No bulk updates to saved recipes.
+  for (const recipe of result.recipes)
+    recipe.data.category = categoryName(recipe.data.category ?? "");
   entries.value = result.recipes;
 }
 async function shelf(id?: string, auto = false) {
