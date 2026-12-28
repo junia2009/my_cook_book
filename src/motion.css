@@ -94,7 +94,7 @@
 body:has(.sheet[open]) {
   overflow: hidden;
 }
-.front:has(.ink-photo, .loading) {
+.front.with-photo {
   height: clamp(200px, 45svh, 440px);
   aspect-ratio: 1.35;
 }
@@ -115,7 +115,7 @@ body:has(.sheet[open]) {
   background-color: #eee5ce;
 }
 @media (max-width: 799px) {
-  .front:has(.ink-photo, .loading) {
+  .front.with-photo {
     height: auto;
     aspect-ratio: 1.12;
   }
@@ -165,7 +165,14 @@ body:has(.sheet[open]) {
     transform: scale(0.96);
   }
   .recipe:active:not(:disabled) {
-    transform: scale(0.986);
+    transform: none;
+  }
+  .recipe .picture {
+    transition: filter 140ms ease-out;
+  }
+  .recipe:active .picture {
+    filter: brightness(0.92);
+    transition-duration: 55ms;
   }
   .library .binding:active:not(:disabled) {
     transform: perspective(650px) rotateY(-6deg) scale(0.97);
@@ -213,21 +220,9 @@ body:has(.sheet[open]) {
   html[data-turn] .jacket .print {
     view-transition-name: bookplate;
   }
-  html[data-turn="forward"] .chosen .caption b,
-  html[data-turn="back"] .chosen .caption b,
-  html[data-turn] .description h2 {
-    view-transition-name: dish;
-  }
-  ::view-transition-group(bookplate),
-  ::view-transition-group(dish) {
+  ::view-transition-group(bookplate) {
     animation-duration: 300ms;
     animation-timing-function: var(--glide);
-  }
-  ::view-transition-old(dish),
-  ::view-transition-new(dish) {
-    height: 100%;
-    object-fit: contain;
-    object-position: left center;
   }
   ::view-transition-old(root) {
     animation: none;

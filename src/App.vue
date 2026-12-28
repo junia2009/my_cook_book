@@ -85,7 +85,6 @@ const shown = computed(() =>
 let indexY = 0,
   shelfY = 0,
   tabsX = 0;
-const selected = ref("");
 const opening = ref("");
 const waiting = ref(false);
 const loadError = ref(false);
@@ -101,7 +100,6 @@ function top() {
 }
 function reset() {
   indexY = tabsX = 0;
-  selected.value = "";
   book.value = undefined;
   entry.value = undefined;
   entries.value = [];
@@ -277,11 +275,9 @@ async function create() {
 }
 function detail(r?: Entry) {
   rememberIndex();
-  if (r) selected.value = r.id;
-  const back = !r || screen.value === "editor";
   const source = book.value;
   return turn(
-    back ? "back" : "forward",
+    r ? "read" : screen.value === "detail" ? "contents" : "back",
     () => {
       if (
         !source ||
@@ -639,7 +635,6 @@ onMounted(() => {
             :key="r.id"
             class="recipe"
             :class="{
-              chosen: selected === r.id,
               illustrated: !r.data.cover && !r.data.thumb,
             }"
             @click="detail(r)"

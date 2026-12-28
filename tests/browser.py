@@ -136,7 +136,7 @@ with sync_playwright() as p:
         page.context.set_offline(False)
         delay = True
         for i in range(8):
-            data = dict(recipes[0]["data"], title=f"料理{i}", cover="", thumb="")
+            data = dict(recipes[0]["data"], title=f"生姜と新玉ねぎの香ばしい炊き込みごはん {i}", cover="", thumb="")
             recipes.append(dict(recipes[0], id=str(i), data=data))
         page.add_init_script("""window.trace=[];
           function sample(){
@@ -166,12 +166,39 @@ with sync_playwright() as p:
         assert any("index" in s for _, s in trace)
         assert all("login" not in s and "shelf" not in s and
                    ("index" not in s or "9" in s) for _, s in trace)
+        # Sample the actual painted title box, including when the photo arrives.
+        def check_title(item, photo=False):
+            page.evaluate("""() => {
+              window.titleFrames = [];
+              function measure(){
+                const title = document.querySelector('.description h2');
+                if (title) {
+                  const {x,y,width,height} = title.getBoundingClientRect();
+                  titleFrames.push([x,y,width,height,getComputedStyle(title).viewTransitionName]);
+                }
+                window.titleFrame = requestAnimationFrame(measure);
+              }
+              measure();
+            }""")
+            item.click()
+            page.locator(".description h2").wait_for()
+            if photo:
+                page.locator(".front img").wait_for()
+            page.wait_for_timeout(300)
+            frames = page.evaluate("() => {cancelAnimationFrame(titleFrame); return titleFrames}")
+            assert len(frames) > 1 and all(f == frames[0] for f in frames), frames
+            assert frames[0][-1] == "none", frames[0]
+            print("stable title", len(frames), frames[0])
+
+        check_title(page.locator(".recipe").first, photo=True)
         delay = False
+        click("目次")
+        page.locator(".gallery .picture img").first.wait_for()
         last = page.locator(".recipe").last
         last.scroll_into_view_if_needed()
         old = page.evaluate("scrollY")
         assert old > 0
-        last.click()
+        check_title(last)
         click("目次")
         page.wait_for_timeout(500)
         assert abs(page.evaluate("scrollY") - old) < 2
