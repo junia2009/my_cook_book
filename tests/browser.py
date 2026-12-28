@@ -167,8 +167,10 @@ with sync_playwright() as p:
         sheet.locator(".check input").check()
         check()
         page.context.route("https://memo0901-7138a.web.app/**", lambda r: r.fulfill(body="memo"))
+        # The mocked login has no Google token, so saving falls back to the link.
+        send.click()
         with page.expect_popup() as popup:
-            send.click()
+            sheet.get_by_role("button", name="家族めもを開いて保存").click()
         popup.value.wait_for_load_state()
         link = popup.value.url
         assert link.startswith("https://memo0901-7138a.web.app/#shopping=")
