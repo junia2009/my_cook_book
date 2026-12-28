@@ -358,23 +358,18 @@ main.detail {
   pointer-events: none;
 }
 .turning > .leaf {
-  will-change: transform;
   pointer-events: none;
-  min-height: 100svh;
 }
-.turning > .leaf:after {
-  content: "";
+.turning > .leaf:not(.incoming) {
+  z-index: 1;
+}
+.curl {
   position: absolute;
-  inset: 0;
+  left: 0;
+  z-index: 2;
   pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    #69420f1f,
-    transparent 14px,
-    transparent calc(100% - 8px),
-    #69420f10
-  );
-  border-inline-start: 1px solid #69420f16;
+  display: block;
+  overflow: hidden;
 }
 .step-deck {
   margin-inline: calc(-1 * var(--gutter));
