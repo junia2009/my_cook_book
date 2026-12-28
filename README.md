@@ -11,7 +11,7 @@
 
 ## 開発
 
-Node.js 24 を使います。npm ci、npm test、npm run build を順に実行します。npm run dev でローカル起動できます。設定が空の場合はログイン画面まで表示します。実データを扱う前に検証用プロジェクトを用意してください。
+Node.js 24 を使います。npm ci、npm test を順に実行します。npm run dev でローカル起動できます。設定が空の場合、開発サーバーはログイン画面まで表示します。本番ビルドは接続先と公開用キーの両方が必要です。形式チェックは接続成功を保証しません。実データを扱う前に検証用プロジェクトを用意してください。
 
 ## 接続設定
 
@@ -22,6 +22,8 @@ Node.js 24 を使います。npm ci、npm test、npm run build を順に実行�
 ```sql
 insert into cookbook.creators(email) values(lower('owner@example.com')) on conflict do nothing;
 ```
+
+作成者登録後、管理者として [検証用 SQL](supabase/verify.sql) を実行します。全項目が true になることを確認します。この検査は既定の専用スキーマとバケットの基本設定を対象とします。Google 認証や追加ポリシーの有無、実際の権限別の動作は別途確認してください。
 
 4. Supabase CLI で対象プロジェクトをリンクし、Edge Functions のシークレットに APP_ORIGIN（例 https://cook.example.com、末尾の / なし）と CLEANUP_SECRET（専用のランダムな32バイト以上の秘密値）を設定して `supabase functions deploy photo` を実行します。関数内で Google ユーザーの JWT を getUser と DB で検査します。プロジェクト側で関数用の標準環境変数 SUPABASE_URL、SUPABASE_ANON_KEY、SUPABASE_SERVICE_ROLE_KEY が利用できることを確認してください。
 5. 管理者専用のスケジューラーから毎日、関数 URL /functions/v1/photo 宛てに Authorization ヘッダーを Bearer と CLEANUP_SECRET の値で指定して POST します。秘密値はサーバーの秘密ストアに保管します。processed が100なら再実行します。期限切れ招待、30日経過したごみ箱、90日経過した操作ログ、24時間以上経過した未参照写真を清掃します。失敗時は再試行します。スケジュール設定なしでは物理削除されません。

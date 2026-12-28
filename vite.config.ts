@@ -7,6 +7,19 @@ export default defineConfig({
     vue(),
     {
       name: "shell",
+      configResolved(config) {
+        const url = config.env.VITE_SUPABASE_URL;
+        const key = config.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+        if (!url && !key && config.command === "serve") return;
+        if (
+          !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url) ||
+          !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)
+        ) {
+          throw new Error(
+            "Supabase URL と公開用キーを確認してください。未設定または形式が異なるため処理を停止しました。",
+          );
+        }
+      },
       generateBundle(_, bundle) {
         const files = Object.keys(bundle)
           .filter((f) => /\.(js|css)$/.test(f))

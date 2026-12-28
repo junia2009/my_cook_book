@@ -25,6 +25,16 @@ alter table storage.objects enable row level security;grant usage on schema stor
     );
   }
   await db.query("insert into cookbook.creators values($1)", [A + "@test.net"]);
+  const verify = readFileSync("supabase/verify.sql", "utf8");
+  const checks = (await db.query(verify)).rows[0];
+  for (const [name, ok] of Object.entries(checks)) assert.equal(ok, true, name);
+  await db.exec(
+    "grant execute on function public.cook_cleanup to authenticated",
+  );
+  assert.equal((await db.query(verify)).rows[0].cleanup_restricted, false);
+  await db.exec(
+    "revoke execute on function public.cook_cleanup from authenticated",
+  );
   const as = async (id) =>
     db.exec("set role authenticated;set app.uid='" + id + "'");
   let book;
