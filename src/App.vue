@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue";
+import { watch, ref, computed, onMounted, nextTick } from "vue";
 import {
   BookOpen,
   LayoutGrid,
@@ -272,6 +272,20 @@ async function accept() {
 async function create() {
   const id = await rpc<string>("create", { name: newName.value });
   await shelf(id);
+}
+const position = computed(() =>
+  shown.value.findIndex((r) => r.id === entry.value?.id),
+);
+const portions = new Map<string, { people: number; checks: number[] }>();
+watch(screen, (value) => {
+  if (value !== "detail") portions.clear();
+});
+function browse(by: number, people: number, checks: number[]) {
+  const current = entry.value;
+  const next = shown.value[position.value + by];
+  if (!current || busy.value || position.value < 0 || !next) return;
+  portions.set(current.id + ":" + current.version, { people, checks });
+  void detail(next);
 }
 function detail(r?: Entry) {
   rememberIndex();
@@ -745,10 +759,14 @@ onMounted(() => {
         </template>
         <Reader
           v-if="screen === 'detail' && entry && latest"
-          :key="entry.id + entry.version"
+          :key="entry.id + ':' + entry.version"
           :role="book.role"
           :entry="entry"
           :latest="latest"
+          :position="position"
+          :total="shown.length"
+          :saved="portions.get(entry.id + ':' + entry.version)"
+          @browse="browse"
           @edit="edit(entry)"
           @back="detail()"
           @reload="detail(latest)"

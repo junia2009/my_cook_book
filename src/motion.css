@@ -312,3 +312,58 @@ body:has(.sheet[open]) {
     translate: 0 85%;
   }
 }
+main.detail {
+  padding-inline: 0;
+}
+.reader {
+  padding-inline: var(--gutter);
+  touch-action: pan-y pinch-zoom;
+  min-height: 80svh;
+  display: flow-root;
+}
+.reader .reader-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0;
+}
+.reader-head button {
+  padding-inline: 0;
+  min-width: 44px;
+}
+.reader-head > button:first-child {
+  justify-self: start;
+  gap: 1px;
+}
+.reader-head .edit-recipe {
+  grid-column: 3;
+  justify-self: end;
+}
+.reader-head nav {
+  display: flex;
+  align-items: center;
+  font: 600 14px var(--serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+  white-space: nowrap;
+}
+.leaf-tab {
+  position: fixed;
+  top: 45%;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  color: var(--paper);
+  background: var(--green);
+  padding: 10px 6px 10px 14px;
+  border-radius: 4px 0 0 4px;
+  font: 600 18px var(--serif);
+  box-shadow: 0 2px 5px #30230b25;
+}
+.leaf-tab.left {
+  right: auto;
+  left: 0;
+  padding: 10px 14px 10px 6px;
+  border-radius: 0 4px 4px 0;
+}

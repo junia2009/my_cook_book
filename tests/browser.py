@@ -3,7 +3,7 @@ import os, time, uuid
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))
-    page = browser.new_page(viewport={"width": 320, "height": 740})
+    page = browser.new_page(has_touch=True, viewport={"width": 320, "height": 740})
     page.set_default_timeout(3500)
     page.on("pageerror", lambda e: print("ERROR", e))
     page.on("console", lambda e: print(e.text[:180]) if e.type == "error" else None)
@@ -76,6 +76,19 @@ with sync_playwright() as p:
     page.goto("http://127.0.0.1:5174/?code=mock-code")
     click = lambda t: page.get_by_text(t, exact=True).first.click()
 
+    touch = page.context.new_cdp_session(page)
+
+    def swipe(x, end, y=200, dy=0, cancel=False):
+        for i in range(7):
+            touch.send("Input.dispatchTouchEvent", dict(
+                type="touchMove" if i else "touchStart",
+                touchPoints=[dict(x=x+(end-x)*i/6, y=y+dy*i/6)]
+            ))
+        touch.send("Input.dispatchTouchEvent", dict(
+            type="touchCancel" if cancel else "touchEnd", touchPoints=[]
+        ))
+        page.wait_for_timeout(100)
+
     def check():
         page.wait_for_timeout(100)
         assert page.evaluate(
@@ -107,6 +120,12 @@ with sync_playwright() as p:
         check()
         click("作り始める")
         page.get_by_text("切る").wait_for()
+        swipe(250, 65, 340)
+        page.locator(".instruction").get_by_text("焼く").wait_for()
+        swipe(250, 65, 340)
+        assert page.locator(".instruction").inner_text() == "焼く"
+        swipe(65, 250, 340)
+        page.locator(".instruction").get_by_text("切る").wait_for()
         click("次へ")
         click("材料")
         click("手順に戻る")
@@ -128,12 +147,14 @@ with sync_playwright() as p:
         page.get_by_label("招待リンク", exact=True).wait_for()
         check()
         print("flow ok")
+        touch.detach()
         page.context.set_offline(True)
         page.evaluate("sessionStorage.clear()")
         page.reload()
         page.get_by_text("オフラインです。", exact=False).wait_for()
         print("offline shell ok")
         page.context.set_offline(False)
+        touch = page.context.new_cdp_session(page)
         delay = True
         for i in range(8):
             data = dict(recipes[0]["data"], title=f"生姜と新玉ねぎの香ばしい炊き込みごはん {i}", cover="", thumb="")
@@ -192,6 +213,22 @@ with sync_playwright() as p:
 
         check_title(page.locator(".recipe").first, photo=True)
         delay = False
+        page.get_by_label("人数を増やす").click()
+        page.locator(".check input").first.check()
+        page.evaluate("scrollTo(0,0)")
+        for a,b,dy,cancelled in [(7,170,0,False),(70,250,0,False),
+                                  (250,225,0,False),(250,65,0,True),
+                                  (250,180,160,False)]:
+            swipe(a,b,dy=dy,cancel=cancelled)
+            assert page.locator(".description h2").inner_text() == recipes[0]["data"]["title"]
+        swipe(250,65)
+        assert page.locator(".description h2").inner_text() == recipes[1]["data"]["title"]
+        swipe(65,250)
+        assert page.locator(".check input").first.is_checked()
+        page.get_by_text("450g").wait_for()
+        page.get_by_label("次のレシピ").click()
+        page.get_by_label("前のレシピ").click()
+        print("swipe ok")
         click("目次")
         page.locator(".gallery .picture img").first.wait_for()
         last = page.locator(".recipe").last
