@@ -164,7 +164,7 @@ with sync_playwright() as p:
         sheet = page.locator("dialog.shopping")
         send = sheet.locator("button.primary")
         assert send.is_disabled()
-        sheet.locator(".check input").check()
+        sheet.locator(".line input").check()
         check()
         page.context.route("https://memo0901-7138a.web.app/**", lambda r: r.fulfill(body="memo"))
         # The mocked login has no Google token, so saving falls back to the link.
