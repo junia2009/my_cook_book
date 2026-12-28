@@ -34,7 +34,7 @@ const keyword = ref(""),
   newName = ref(""),
   rename = ref(""),
   online = ref(navigator.onLine);
-const invite = ref(sessionStorage.getItem("invite") || "");
+const invite = ref(sessionStorage.getItem("my-cook-book-invite") || "");
 const base = location.origin + location.pathname;
 const labels = { read: "閲覧のみ", edit: "共同編集", owner: "所有者" };
 const active = computed(() => entries.value.filter((r) => !r.deleted));
@@ -110,14 +110,14 @@ async function login() {
   if (e) throw e;
 }
 function cancelInvite() {
-  sessionStorage.removeItem("invite");
+  sessionStorage.removeItem("my-cook-book-invite");
   invite.value = "";
 }
 async function logout() {
   clear();
   cancelInvite();
   await client?.auth.signOut({ scope: "local" });
-  sessionStorage.clear();
+  sessionStorage.removeItem("my-cook-book-auth-code-verifier");
   location.replace(base);
 }
 async function shelf(id?: string, auto = false) {
@@ -233,7 +233,7 @@ async function bootstrap() {
   const token = url.hash.match(/^#invite=([a-f0-9-]{72})$/)?.[1];
   if (token) {
     invite.value = token;
-    sessionStorage.setItem("invite", token);
+    sessionStorage.setItem("my-cook-book-invite", token);
   }
   const code = url.searchParams.get("code");
   if (url.hash || url.search) history.replaceState({}, "", base);

@@ -13,6 +13,16 @@ with sync_playwright() as p:
 
     def serve(route):
         req = route.request
+        if "/auth/v1/token" in req.url:
+            return route.fulfill(
+                json=dict(
+                    access_token="test",
+                    refresh_token="test",
+                    expires_in=3600,
+                    token_type="bearer",
+                    user=dict(email="test@example.net", id="test"),
+                )
+            )
         if "functions/v1" in req.url:
             return route.fulfill(json={"path": str(uuid.uuid4())})
         if "storage/v1" in req.url:
@@ -57,15 +67,9 @@ with sync_playwright() as p:
         ),
     )
     page.evaluate(
-        "s=>sessionStorage.setItem('sb-test-auth-token',JSON.stringify(s))",
-        dict(
-            access_token="test",
-            refresh_token="test",
-            expires_at=int(time.time()) + 5000,
-            user=dict(email="test@example.net", id="test"),
-        ),
+        "sessionStorage.setItem('my-cook-book-auth-code-verifier', JSON.stringify('example'))"
     )
-    page.reload()
+    page.goto("http://127.0.0.1:5174/?code=mock-code")
     click = lambda t: page.get_by_text(t, exact=True).first.click()
 
     def check():
@@ -76,6 +80,9 @@ with sync_playwright() as p:
 
     try:
         page.get_by_placeholder("料理本の名前").fill("家のごはん")
+        assert page.evaluate(
+            "!sessionStorage.getItem('my-cook-book-auth') && !localStorage.getItem('my-cook-book-auth')"
+        )
         click("料理本を作る")
         click("レシピを書く")
         check()

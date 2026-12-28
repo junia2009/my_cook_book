@@ -32,12 +32,31 @@ const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 if (key && !key.startsWith("sb_publishable_"))
   throw Error("公開用キーのみ指定できます");
+// GitHub Pages shares an origin with sibling apps. Persist only the temporary
+// PKCE verifier through navigation, never the session or refresh token.
+const session = new Map<string, string>();
+const authStorage = {
+  getItem(k: string) {
+    return k.endsWith("-code-verifier")
+      ? sessionStorage.getItem(k)
+      : (session.get(k) ?? null);
+  },
+  setItem(k: string, v: string) {
+    if (k.endsWith("-code-verifier")) sessionStorage.setItem(k, v);
+    else session.set(k, v);
+  },
+  removeItem(k: string) {
+    session.delete(k);
+    sessionStorage.removeItem(k);
+  },
+};
 export const client =
   url && key
     ? createClient(url, key, {
         auth: {
           flowType: "pkce",
-          storage: sessionStorage,
+          storage: authStorage,
+          storageKey: "my-cook-book-auth",
           detectSessionInUrl: false,
         },
         global: {

@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import jpeg from "npm:jpeg-js@0.4.4";
 
-const origin = Deno.env.get("APP_ORIGIN")!;
+const origin = Deno.env.get("APP_ORIGIN") || "https://junia2009.github.io";
 const headers = {
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Headers":
