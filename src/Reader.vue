@@ -1,0 +1,215 @@
+<script setup lang="ts">
+import { ref, computed, onUnmounted } from "vue";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Minus,
+  Plus,
+  Clock,
+  Utensils,
+  BookOpen,
+  Sun,
+} from "@lucide/vue";
+import Photo from "./Photo.vue";
+import { quantity } from "./amount";
+import type { Entry, Role } from "./api";
+const props = defineProps<{ entry: Entry; latest: Entry; role: Role }>();
+const emit = defineEmits<{
+  back: [];
+  edit: [];
+  reload: [];
+  action: [name: string];
+}>();
+const d = computed(() => props.entry.data);
+const people = ref(d.value.servings),
+  checks = ref<number[]>([]),
+  index = ref(-1),
+  materials = ref(false);
+const wanted = ref(false),
+  awake = ref(false),
+  hint = ref("");
+let lock: WakeLockSentinel | undefined;
+async function light() {
+  if (!wanted.value || document.hidden || lock) return;
+  try {
+    const l = await navigator.wakeLock.request("screen");
+    if (!wanted.value || lock) {
+      await l.release();
+      return;
+    }
+    lock = l;
+    awake.value = true;
+    hint.value = "";
+    l.addEventListener("release", () => {
+      if (l === lock) {
+        awake.value = false;
+        lock = undefined;
+        hint.value = "端末の設定で解除されました";
+      }
+    });
+  } catch {
+    hint.value = "この端末では点灯を維持できません";
+    wanted.value = false;
+  }
+}
+function release() {
+  wanted.value = false;
+  awake.value = false;
+  hint.value = "";
+  void lock?.release();
+  lock = undefined;
+}
+function end() {
+  index.value = -1;
+  release();
+  materials.value = false;
+  people.value = d.value.servings;
+  checks.value = [];
+  window.scrollTo(0, 0);
+}
+function jump(n: number) {
+  index.value = n;
+  materials.value = false;
+  window.scrollTo(0, 0);
+}
+document.addEventListener("visibilitychange", light);
+onUnmounted(() => {
+  release();
+  document.removeEventListener("visibilitychange", light);
+});
+function exit() {
+  if (confirm("調理を終了してチェックをリセットしますか？")) end();
+}
+</script>
+<template>
+  <aside v-if="latest.version !== entry.version">
+    新しい版があります。<button @click="emit('reload')">最新版を開く</button>
+  </aside>
+  <template v-if="index < 0">
+    <div class="row">
+      <button @click="emit('back')"><ChevronLeft />目次</button
+      ><button v-if="role !== 'read'" @click="emit('edit')">編集</button>
+    </div>
+    <Photo v-if="d.cover" :path="d.cover" :alt="d.title" />
+    <h2>{{ d.title }}</h2>
+    <p class="meta">
+      {{ d.category }} <Clock v-if="d.minutes" />
+      {{ d.minutes ? d.minutes + "分" : "" }}　{{ entry.author }} ·
+      {{ new Date(entry.changed).toLocaleDateString("ja") }}
+    </p>
+    <button class="primary wide" @click="jump(0)">
+      <Utensils />作り始める
+    </button>
+  </template>
+  <template v-else>
+    <div class="row">
+      <strong>{{ index + 1 }} / {{ d.steps.length }}　{{ d.title }}</strong
+      ><button @click="exit">終了</button>
+    </div>
+    <button @click="wanted ? release() : ((wanted = true), light())">
+      <Sun />{{ awake ? "点灯を解除" : "画面を点けたまま" }}</button
+    ><small>{{ hint }}</small>
+    <p v-if="people !== d.servings">
+      材料は{{ people }}人分。手順は元の{{ d.servings }}人分です。
+    </p>
+    <Photo
+      v-if="d.steps[index].photo"
+      :path="d.steps[index].photo"
+      :alt="'手順' + (index + 1)"
+    />
+    <p class="instruction">{{ d.steps[index].text }}</p>
+    <nav class="controls">
+      <button :disabled="!index" @click="jump(index - 1)">
+        <ChevronLeft />前へ</button
+      ><button @click="materials = true"><BookOpen />材料</button
+      ><button
+        class="primary"
+        @click="index === d.steps.length - 1 ? end() : jump(index + 1)"
+      >
+        {{ index === d.steps.length - 1 ? "完了" : "次へ" }}<ChevronRight />
+      </button>
+    </nav>
+  </template>
+  <section
+    v-if="index < 0 || materials"
+    :class="{ sheet: materials }"
+    @keydown.esc="materials = false"
+  >
+    <div class="row">
+      <h3>材料</h3>
+      <button v-if="materials" @click="materials = false">手順に戻る</button>
+    </div>
+    <div v-if="d.servings" class="row">
+      <div>
+        <button
+          aria-label="人数を減らす"
+          :disabled="people <= 1"
+          @click="people--"
+        >
+          <Minus />
+        </button>
+        {{ people }}人分
+        <button
+          aria-label="人数を増やす"
+          :disabled="people >= 99"
+          @click="people++"
+        >
+          <Plus />
+        </button>
+      </div>
+      <button v-if="people !== d.servings" @click="people = d.servings">
+        元に戻す
+      </button>
+    </div>
+    <small v-if="people !== d.servings"
+      >材料のみ換算中。手順は元の{{ d.servings }}人分です。</small
+    >
+    <label class="row line check" v-for="(i, n) in d.ingredients"
+      ><input type="checkbox" v-model="checks" :value="n" /><span>{{
+        i.name
+      }}</span
+      ><b>{{ quantity(i, d.servings, people) }}</b></label
+    >
+  </section>
+  <template v-if="index < 0">
+    <h3>作り方</h3>
+    <section v-for="(s, n) in d.steps" class="line">
+      <Photo v-if="s.photo" :path="s.photo" :alt="'手順' + (n + 1)" />
+      <p>
+        <strong>{{ n + 1 }}　</strong>{{ s.text }}
+      </p>
+    </section>
+    <aside v-if="d.memo">
+      <b>共有メモ</b>
+      <p>{{ d.memo }}</p>
+    </aside>
+    <template v-if="role === 'owner'">
+      <details v-if="entry.previous">
+        <summary>直前の版と比較する</summary>
+        <h3>{{ entry.previous.title }}</h3>
+        <Photo
+          v-if="entry.previous.cover"
+          :path="entry.previous.cover"
+          alt="以前の写真"
+        />
+        <p>
+          {{ entry.previous.category }}　{{ entry.previous.servings }}人分　{{
+            entry.previous.minutes
+          }}分
+        </p>
+        <p v-for="i in entry.previous.ingredients">
+          {{ i.name }}　{{ i.amount }}{{ i.unit }}
+        </p>
+        <section v-for="s in entry.previous.steps">
+          <Photo v-if="s.photo" :path="s.photo" alt="以前の手順" />
+          <p>{{ s.text }}</p>
+        </section>
+        <p>{{ entry.previous.memo }}</p>
+        <button @click="emit('action', 'revert')">この版に戻す</button>
+      </details>
+      <button class="danger" @click="emit('action', 'trash')">
+        ごみ箱へ移動
+      </button>
+    </template>
+  </template>
+</template>

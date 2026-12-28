@@ -1,0 +1,125 @@
+from playwright.sync_api import sync_playwright
+import os, time, uuid
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))
+    page = browser.new_page(viewport={"width": 320, "height": 740})
+    page.set_default_timeout(3500)
+    page.on("pageerror", lambda e: print("ERROR", e))
+    page.on("console", lambda e: print(e.text[:180]) if e.type == "error" else None)
+    recipes = []
+    books = []
+    book = str(uuid.uuid4())
+
+    def serve(route):
+        req = route.request
+        if "/auth/v1/token" in req.url:
+            return route.fulfill(
+                json=dict(
+                    access_token="test",
+                    refresh_token="test",
+                    expires_in=3600,
+                    token_type="bearer",
+                    user=dict(email="test@example.net", id="test"),
+                )
+            )
+        if "functions/v1" in req.url:
+            return route.fulfill(json={"path": str(uuid.uuid4())})
+        if "storage/v1" in req.url:
+            return route.fulfill(path="public/teriyaki.webp", content_type="image/webp")
+        data = req.post_data_json
+        a = data["action"]
+        args = data["args"]
+        if a == "list":
+            res = books
+        elif a == "create":
+            books.append(dict(id=book, role="owner", name=args["name"]))
+            res = book
+        elif a == "open":
+            res = dict(name="家のごはん", role="owner", recipes=recipes)
+        elif a == "save":
+            res = "one"
+            recipes[:] = [
+                dict(
+                    data=args["data"],
+                    changed="2026-12-28",
+                    author="テスト",
+                    id=res,
+                    version=1,
+                )
+            ]
+        elif a == "members":
+            res = dict(people=[], pending=[])
+        elif a == "invite":
+            res = True
+        else:
+            raise Exception(a)
+        route.fulfill(json=res)
+
+    page.route("https://test.supabase.co/**", serve)
+    page.goto("http://127.0.0.1:5174")
+    page.get_by_text("Googleでログイン").wait_for()
+    page.evaluate("navigator.serviceWorker.ready.then(()=>true)")
+    print(
+        "shell",
+        page.evaluate(
+            "caches.keys().then(async a=>(await (await caches.open(a[0])).keys()).map(r=>r.url))"
+        ),
+    )
+    page.evaluate(
+        "sessionStorage.setItem('my-cook-book-auth-code-verifier', JSON.stringify('example'))"
+    )
+    page.goto("http://127.0.0.1:5174/?code=mock-code")
+    click = lambda t: page.get_by_text(t, exact=True).first.click()
+
+    def check():
+        page.wait_for_timeout(100)
+        assert page.evaluate(
+            "document.documentElement.scrollWidth<=innerWidth"
+        ), page.locator("body").inner_text()[:120]
+
+    try:
+        page.get_by_placeholder("料理本の名前").fill("家のごはん")
+        assert page.evaluate(
+            "!sessionStorage.getItem('my-cook-book-auth') && !localStorage.getItem('my-cook-book-auth')"
+        )
+        click("料理本を作る")
+        click("レシピを書く")
+        check()
+        page.get_by_placeholder("例　鶏の照り焼き").fill("鶏の照り焼き")
+        page.get_by_label("何人分").fill("2")
+        page.get_by_placeholder("材料名").fill("鶏肉")
+        page.get_by_placeholder("分量").fill("300")
+        page.get_by_placeholder("単位").fill("g")
+        page.locator("input[type=file]").first.set_input_files("public/teriyaki.webp")
+        page.locator('img[alt="選択中の完成写真"]').wait_for()
+        page.get_by_placeholder("作り方を書く").fill("焼く")
+        click("手順を追加")
+        page.get_by_placeholder("作り方を書く").last.fill("切る")
+        page.get_by_label("上へ").click()
+        click("この料理本に保存")
+        page.get_by_label("人数を増やす").click()
+        page.get_by_text("450g").wait_for()
+        check()
+        click("作り始める")
+        page.get_by_text("切る").wait_for()
+        click("次へ")
+        click("材料")
+        click("手順に戻る")
+        click("完了")
+        click("目次")
+        check()
+        page.get_by_label("共有", exact=True).click()
+        page.get_by_placeholder("name@example.com").fill("a@example.com")
+        click("招待リンクを作成")
+        page.get_by_label("招待リンク", exact=True).wait_for()
+        check()
+        print("flow ok")
+        page.context.set_offline(True)
+        page.evaluate("sessionStorage.clear()")
+        page.reload()
+        page.get_by_text("オフラインです。", exact=False).wait_for()
+        print("offline shell ok")
+    except Exception:
+        print(page.locator("body").inner_text()[:450])
+        raise
