@@ -201,26 +201,6 @@ function exit() {
       </div>
     </template>
     <template v-else>
-      <div class="row">
-        <strong>{{ d.title }}</strong><button @click="exit">終了</button>
-      </div>
-      <div class="cookprogress">
-        <b
-          >手順 {{ index + 1 }} <small> / {{ d.steps.length }}</small></b
-        >
-        <progress :value="index + 1" :max="d.steps.length" />
-      </div>
-      <button
-        class="light"
-        :aria-pressed="awake"
-        @click="wanted ? release() : ((wanted = true), light())"
-      >
-        <Sun />{{ awake ? "点灯を解除" : "画面を点けたまま" }}</button
-      ><small>{{ hint }}</small>
-      <p v-if="people !== d.servings">
-        材料は<span class="measure" :key="people">{{ people }}人分</span
-        >。手順は元の{{ d.servings }}人分です。
-      </p>
       <Pager
         ref="stepsPager"
         steps
@@ -230,14 +210,59 @@ function exit() {
         @change="jump"
         v-slot="{ n }"
       >
-        <div class="instruction-page" aria-live="polite">
-          <Photo
-            v-if="d.steps[n].photo"
-            :path="d.steps[n].photo"
-            :alt="'手順' + (n + 1)"
+        <article class="cook-sheet">
+          <div class="cook-heading">
+            <strong>{{ d.title }}</strong>
+            <button
+              class="light"
+              :aria-label="awake ? '点灯を解除' : '画面を点けたまま'"
+              :aria-pressed="awake"
+              @click="wanted ? release() : ((wanted = true), light())"
+            >
+              <Sun /><span>{{
+                awake ? "点灯を解除" : "画面を点けたまま"
+              }}</span>
+            </button>
+            <button @click="exit">終了</button>
+          </div>
+          <small v-if="hint">{{ hint }}</small>
+          <p class="portion-note" v-if="people !== d.servings">
+            材料は{{ people }}人分。手順は元の{{ d.servings }}人分です。
+          </p>
+          <div class="instruction-page" aria-live="polite">
+            <div class="step-context before" v-if="n > 0">
+              <span>前の手順</span>
+              <p>{{ d.steps[n - 1].text }}</p>
+            </div>
+            <div class="current-step">
+              <div class="step-count">
+                手順 <b>{{ String(n + 1).padStart(2, "0") }}</b><span
+                  >/ {{ String(d.steps.length).padStart(2, "0") }}</span
+                >
+              </div>
+              <Photo
+                v-if="d.steps[n].photo"
+                :path="d.steps[n].photo"
+                :alt="'手順' + (n + 1)"
+              />
+              <p
+                class="instruction"
+                :class="{ brief: d.steps[n].text.length <= 24 }"
+              >
+                {{ d.steps[n].text }}
+              </p>
+            </div>
+            <div class="step-context after" v-if="n + 1 < d.steps.length">
+              <span>次の手順</span>
+              <p>{{ d.steps[n + 1].text }}</p>
+            </div>
+          </div>
+          <progress
+            aria-label="調理の進み具合"
+            :value="n + 1"
+            :max="d.steps.length"
           />
-          <p class="instruction">{{ d.steps[n].text }}</p>
-        </div>
+        </article>
       </Pager>
       <nav class="controls">
         <button :disabled="!index" @click="stepsPager?.turn(-1)">

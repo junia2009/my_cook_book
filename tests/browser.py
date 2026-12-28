@@ -108,6 +108,10 @@ with sync_playwright() as p:
         assert clip.startswith("polygon(")
         curl = page.locator(".turning > svg.curl")
         assert abs(curl.bounding_box()["width"] - old["width"]) < 1
+        if page.locator(".step-deck").count():
+            box = curl.bounding_box()
+            controls = page.locator(".controls").bounding_box()
+            assert abs(box["y"] + box["height"] - controls["y"]) < 1
         flap = curl.locator("path").first
         assert flap.evaluate("el => el.getBBox().width") > 10
         before = flap.get_attribute("d")
@@ -151,7 +155,18 @@ with sync_playwright() as p:
         check()
         click("作り始める")
         page.get_by_text("切る").wait_for()
-        hold_and_reverse(340)
+        # A short, text-only step must still turn from the top of the paper
+        # right down to the controls in portrait mode.
+        for width, height in [(1067, 1440), (1024, 768), (320, 740)]:
+            page.set_viewport_size(dict(width=width, height=height))
+            page.wait_for_timeout(100)
+            paper = page.locator(".step-deck").bounding_box()
+            bar = page.locator(".controls").bounding_box()
+            assert abs(paper["y"]) < 1
+            assert abs(paper["y"] + paper["height"] - bar["y"]) < 1
+            assert abs(bar["y"] + bar["height"] - height) < 1
+            assert page.evaluate("document.documentElement.scrollHeight <= innerHeight+1")
+            hold_and_reverse(340)
         assert page.locator(".instruction").inner_text() == "切る"
         swipe(250, 65, 340)
         page.locator(".instruction").get_by_text("焼く").wait_for()
