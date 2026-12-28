@@ -101,13 +101,24 @@ with sync_playwright() as p:
         leaves = page.locator(".turning > .leaf")
         assert leaves.count() == 2
         old, new = [leaves.nth(i).bounding_box() for i in range(2)]
-        assert abs(old["x"] + old["width"] - new["x"]) < 1
-        assert abs(old["x"] - page.locator(".turning").bounding_box()["x"] + 160) < 2
+        # A real turn uncovers a stationary sheet beneath the current one.
+        assert abs(old["x"] - new["x"]) < 1
+        assert abs(old["x"] - page.locator(".turning").bounding_box()["x"]) < 1
+        clip = leaves.first.evaluate("el => getComputedStyle(el).clipPath")
+        assert clip.startswith("polygon(")
+        curl = page.locator(".turning > svg.curl")
+        assert abs(curl.bounding_box()["width"] - old["width"]) < 1
+        flap = curl.locator("path").first
+        assert flap.evaluate("el => el.getBBox().width") > 10
+        before = flap.get_attribute("d")
+        finger("touchMove", 130)
+        page.wait_for_timeout(60)
+        assert flap.get_attribute("d") != before
         for x in [148, 210, 255]:
             finger("touchMove", x)
         finger("touchEnd", None)
         page.wait_for_timeout(300)
-        assert not page.locator(".incoming").count()
+        assert not page.locator(".incoming, .curl").count()
 
     def check():
         page.wait_for_timeout(100)

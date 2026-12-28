@@ -1,8 +1,7 @@
 import { onMounted, onBeforeUnmount, ref, type Ref } from "vue";
 import { reduced } from "./motion";
 
-// One horizontal track. The offset stays in CSS pixels, so the seam follows
-// the finger even on a wide tablet. Only release uses a timed animation.
+// Measure the visible sheet once per gesture, independent of document length.
 export function useSwipe(
   deck: Ref<HTMLElement | undefined>,
   steps: boolean,
@@ -12,11 +11,19 @@ export function useSwipe(
   const offset = ref(0),
     side = ref(0),
     top = ref(0);
+  const sheet = ref({ width: 1, height: 1, y: 0, bottom: true, tilt: 1 });
   const controller = new AbortController();
   let width = 1,
     frame = 0;
   let start:
-    | { x: number; y: number; last: number; time: number; velocity: number }
+    | {
+        x: number;
+        y: number;
+        last: number;
+        tilt: number;
+        time: number;
+        velocity: number;
+      }
     | undefined;
   function reset() {
     cancelAnimationFrame(frame);
@@ -24,10 +31,26 @@ export function useSwipe(
     start = undefined;
     side.value = offset.value = top.value = 0;
   }
-  function measure() {
+  function measure(y?: number) {
     const rect = deck.value!.getBoundingClientRect();
     width = rect.width || 1;
-    top.value = steps ? 0 : Math.max(0, -rect.top);
+    const skip = Math.max(0, -rect.top);
+    top.value = steps ? 0 : skip;
+    const height = Math.max(
+      1,
+      Math.min(rect.height - skip, innerHeight - Math.max(0, rect.top)),
+    );
+    const anchor =
+      y === undefined
+        ? 0.9
+        : Math.min(1, Math.max(0, (y - Math.max(0, rect.top)) / height));
+    sheet.value = {
+      width,
+      height,
+      y: skip,
+      bottom: anchor >= 0.5,
+      tilt: 0.7 + 0.6 * Math.abs(anchor - 0.5),
+    };
   }
   function settle(by: number, velocity = 0) {
     const from = offset.value,
@@ -44,8 +67,8 @@ export function useSwipe(
     const duration = Math.max(
       130,
       Math.min(
-        by ? 315 : 230,
-        105 + (225 * distance) / width - 35 * Math.abs(velocity),
+        by ? 400 : 255,
+        135 + (270 * distance) / width - 35 * Math.abs(velocity),
       ),
     );
     // Hermite interpolation: match release speed, brake without overshoot.
@@ -96,8 +119,15 @@ export function useSwipe(
       return;
     const { clientX: x, clientY: y } = e.touches[0];
     if (x < 28 || x > innerWidth - 28) return;
-    measure();
-    start = { x, y, last: x, time: e.timeStamp, velocity: 0 };
+    measure(y);
+    start = {
+      x,
+      y,
+      tilt: sheet.value.tilt,
+      last: x,
+      time: e.timeStamp,
+      velocity: 0,
+    };
   }
   function drag(e: TouchEvent) {
     if (!start) return;
@@ -112,6 +142,11 @@ export function useSwipe(
     start.last = x;
     start.time = e.timeStamp;
     if (reduced()) return;
+    const sign = sheet.value.bottom ? -1 : 1;
+    sheet.value.tilt = Math.min(
+      1.12,
+      Math.max(0.48, start.tilt + (sign * dy) / sheet.value.height),
+    );
     const by = -Math.sign(dx);
     side.value = by && canMove(by) ? by : 0;
     offset.value = side.value
@@ -151,5 +186,5 @@ export function useSwipe(
     controller.abort();
     reset();
   });
-  return { offset, side, top, turn, reset };
+  return { offset, side, top, turn, reset, sheet };
 }
