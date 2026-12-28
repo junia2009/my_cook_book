@@ -54,16 +54,23 @@ export function openList(docs: Doc[]) {
 
 export type Draft = { memo: string; source: string; items: [string, string][] };
 
+// 家族めも用の更新トークンの保管場所。空文字で消去する
+export type RefreshStore = {
+  get: () => string | null;
+  set: (token: string) => void;
+};
+
 // 本人の Google 認証で家族めもに保存する。閲覧と書き込みの可否は家族めも側のルールが判定する。
 export function memoClient(
   key: string,
   project: string,
   pushUrl = "",
+  store: RefreshStore = { get: () => null, set: () => {} },
   send = fetch,
 ) {
   const root = `projects/${project}/databases/(default)/documents`;
   const api = `https://firestore.googleapis.com/v1/${root}`;
-  let session: { google: string; token: string; uid: string } | undefined;
+  let session: { token: string; uid: string; until: number } | undefined;
 
   async function call<T>(url: string, body?: object, token?: string) {
     const response = await send(url, {
@@ -82,9 +89,32 @@ export function memoClient(
     return (await response.json()) as T;
   }
 
+  function remember(token: string, uid: string, refresh: string, sec: string) {
+    store.set(refresh);
+    const until = Date.now() + (Number(sec) - 60) * 1000;
+    return (session = { token, uid, until });
+  }
+
+  // 一度つながれば、以後は更新トークンで続ける。Google の認証が使えるのはログイン直後だけ
   async function signIn(google: string) {
-    if (session?.google === google) return session;
-    const result = await call<{ idToken?: string; localId: string }>(
+    if (session && Date.now() < session.until) return session;
+    const saved = store.get();
+    if (saved) {
+      try {
+        const r = await call<Record<string, string>>(
+          `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(key)}`,
+          { grant_type: "refresh_token", refresh_token: saved },
+        );
+        return remember(r.id_token, r.user_id, r.refresh_token, r.expires_in);
+      } catch (e) {
+        // 通信の失敗なら残し、無効になったトークンだけを捨てる
+        if (!/^INVALID_ARGUMENT$|TOKEN|USER/.test((e as Error).message))
+          throw e;
+        store.set("");
+      }
+    }
+    if (!google) throw Error("LOGIN_REQUIRED");
+    const r = await call<Record<string, string>>(
       `https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${encodeURIComponent(key)}`,
       {
         postBody: new URLSearchParams({
@@ -95,9 +125,13 @@ export function memoClient(
         returnSecureToken: true,
         returnIdpCredential: false,
       },
-    );
-    if (!result.idToken) throw Error("UNAUTHENTICATED");
-    return (session = { google, token: result.idToken, uid: result.localId });
+    ).catch((e: Error) => {
+      throw /INVALID_IDP_RESPONSE/.test(e.message)
+        ? Error("LOGIN_REQUIRED")
+        : e;
+    });
+    if (!r.idToken) throw Error("LOGIN_REQUIRED");
+    return remember(r.idToken, r.localId, r.refreshToken, r.expiresIn);
   }
 
   // 相手の端末への通知。届かなくても保存は成功しているので、失敗は無視する
@@ -213,5 +247,9 @@ export function memoClient(
     notify(target?.name ?? name, kind, author.stringValue, token);
     return kind;
   }
-  return { save, clear: () => (session = undefined) };
+  function clear() {
+    session = undefined;
+    store.set("");
+  }
+  return { save, clear };
 }

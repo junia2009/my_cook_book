@@ -4,12 +4,14 @@ import { ShoppingBasket } from "@lucide/vue";
 import { quantity } from "./amount";
 import { shoppingItems, shoppingLink, shoppingSource } from "./shopping";
 import { direct, memoUrl, saveToMemo } from "./family";
-import type { Recipe } from "./api";
+import { login, type Recipe } from "./api";
 const props = defineProps<{ recipe: Recipe; people: number }>();
 const open = ref(false),
   picked = ref<number[]>([]),
   fresh = ref(false),
-  state = ref<"pick" | "saving" | "added" | "created" | "failed">("pick"),
+  state = ref<"pick" | "saving" | "added" | "created" | "failed" | "login">(
+    "pick",
+  ),
   sheet = ref<HTMLDialogElement>();
 const all = computed(
   () => picked.value.length === props.recipe.ingredients.length,
@@ -61,9 +63,13 @@ async function save() {
       },
       fresh.value,
     );
-  } catch {
-    state.value = "failed";
+  } catch (e) {
+    state.value =
+      (e as Error).message === "LOGIN_REQUIRED" ? "login" : "failed";
   }
+}
+function relogin() {
+  login().catch(() => (state.value = "failed"));
 }
 </script>
 <template>
@@ -116,7 +122,19 @@ async function save() {
           ></label
         >
       </fieldset>
-      <template v-if="state === 'failed'">
+      <template v-if="state === 'login'">
+        <p role="alert">
+          家族めもにつなぐため、もう一度だけ Google
+          でログインしてください。ログイン後に保存すれば、次からは不要です。
+        </p>
+        <button class="primary wide" @click="relogin">
+          Googleでログインし直す
+        </button>
+        <button class="shopping-open" @click="openMemo">
+          家族めもを開いて保存
+        </button>
+      </template>
+      <template v-else-if="state === 'failed'">
         <p role="alert">
           保存を確認できませんでした。もう一度試すか、家族めもを開いて保存してください。
         </p>

@@ -30,13 +30,13 @@ insert into cookbook.creators(email) values(lower('owner@example.com')) on confl
 5. 管理者専用のスケジューラーから毎日、関数 URL /functions/v1/photo 宛てに Authorization ヘッダーを Bearer と CLEANUP_SECRET の値で指定して POST します。秘密値はサーバーの秘密ストアに保管します。processed が100なら再実行します。期限切れ招待、30日経過したごみ箱、90日経過した操作ログ、24時間以上経過した未参照写真を清掃します。失敗時は再試行します。スケジュール設定なしでは物理削除されません。
 6. .env.example を .env.local にコピーし VITE_SUPABASE_URL と VITE_SUPABASE_PUBLISHABLE_KEY（sb_publishable_ で始まる公開用キー）を設定します。Google の秘密情報、管理鍵、清掃用秘密値はフロントエンドにも Git にも入れません。
 7. GitHub Pages の Source に GitHub Actions を指定します。main への push でテストとビルドを行い、dist のみを公開します。公開先は https://junia2009.github.io/my_cook_book/ です。この URL を末尾の / を含めて Supabase の Site URL と Redirect URLs に登録します。写真関数の APP_ORIGIN は https://junia2009.github.io が既定です。他のオリジンを使う場合は変更してください。
-8. .env.production に含めるのはブラウザに公開するプロジェクト URL と publishable key だけです。別環境ではビルド時の環境変数で上書きしてください。VITE_SHOPPING_MEMO_URL は買い物リストの送り先（家族めもの URL、末尾の / を含む）で、空ならボタンを表示しません。VITE_SHOPPING_FIREBASE_PROJECT と VITE_SHOPPING_FIREBASE_KEY（家族めもの Firebase の apiKey。公開用の値）も設定すると、家族めもを開かずに直接保存します。事前に家族めも側の Firebase で、Google ログインの「外部プロジェクトのクライアント ID」にこのアプリの OAuth クライアント ID を追加してください。ログイン時の Google トークンはメモリだけで保持します。保存後の相手への通知は、同じ Supabase プロジェクトに置いた家族めもの関数 push が送ります。GitHub Pages は _headers を処理しないため、ビルド時に CSP を HTML に追加します。同じドメインの他アプリとは完全に隔離できません。信頼できないアプリを同居させないでください。
+8. .env.production に含めるのはブラウザに公開するプロジェクト URL と publishable key だけです。別環境ではビルド時の環境変数で上書きしてください。VITE_SHOPPING_MEMO_URL は買い物リストの送り先（家族めもの URL、末尾の / を含む）で、空ならボタンを表示しません。VITE_SHOPPING_FIREBASE_PROJECT と VITE_SHOPPING_FIREBASE_KEY（家族めもの Firebase の apiKey。公開用の値）も設定すると、家族めもを開かずに直接保存します。事前に家族めも側の Firebase で、Google ログインの「外部プロジェクトのクライアント ID」にこのアプリの OAuth クライアント ID を追加してください。Google トークンはメモリだけで保持し、家族めも用の更新トークンをログアウトまで端末に残します。保存後の相手への通知は、同じ Supabase プロジェクトに置いた家族めもの関数 push が送ります。GitHub Pages は _headers を処理しないため、ビルド時に CSP を HTML に追加します。同じドメインの他アプリとは完全に隔離できません。信頼できないアプリを同居させないでください。
 
 ## 検証と制約
 
 - npm test は PGlite 上に認証と Storage の代替テーブルを用意し、実際の SQL を実行します。実環境でのログインとストレージ接続は別途確認します。
 - ブラウザ試験はチェック用ワークフローと同じダミー設定でビルドし、`python -m http.server 5174 --bind 127.0.0.1 -d dist` で配信します。Python の Playwright と Chromium を準備して別端末で `python tests/browser.py` を実行します。通信はテスト用の応答で置き換えます。
-- 公開前に別々の Google アカウントで要件書の受け入れ試験、写真アップロード、共有解除、清掃、DB と画像のバックアップ・復元、iOS と Android の実機確認を行います。ログイン状態はメモリのみで保持します。再読み込みやアプリの再起動後は再認証が必要です。
+- 公開前に別々の Google アカウントで要件書の受け入れ試験、写真アップロード、共有解除、清掃、DB と画像のバックアップ・復元、iOS と Android の実機確認を行います。ログイン状態はログアウトするまで端末（localStorage）に保持します。GitHub Pages では同じドメインの他アプリからも読めるため、信頼できるアプリだけを同居させ、共用端末では使用後にログアウトしてください。
 - 設定した制限は1人30冊、1冊1,000品、写真は1時間100回の予約まで。専用バケットの使用量見積もりが800 MBに達すると所有者に表示し、900 MB手前で新規画像を止めます。無料枠の通信量やプロジェクト停止には別途注意してください。
 - 直前の1版を保存します。共同編集で競合した場合は入力を控え、最新版を開き直してください。本の完全削除、所有者移譲、退会のセルフサービスは未実装です。既存のコピーは共有解除後も回収できません。
 - 表紙と挿絵は SVG と CSS で描画します。写真のない料理は材料と分量を表示します。ブラウザ試験にはテスト用の写真を使用します。

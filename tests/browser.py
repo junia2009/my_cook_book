@@ -23,11 +23,14 @@ with sync_playwright() as p:
                 json=dict(
                     access_token="test",
                     refresh_token="test",
+                    provider_token="google-secret",
                     expires_in=3600,
                     token_type="bearer",
                     user=dict(email="test@example.net", id="test"),
                 )
             )
+        if "/auth/v1/logout" in req.url:
+            return route.fulfill(status=204)
         if "functions/v1" in req.url:
             return route.fulfill(json={"path": str(uuid.uuid4())})
         if "storage/v1" in req.url:
@@ -134,7 +137,7 @@ with sync_playwright() as p:
     try:
         page.get_by_placeholder("料理本の名前").fill("家のごはん")
         assert page.evaluate(
-            "!sessionStorage.getItem('my-cook-book-auth') && !localStorage.getItem('my-cook-book-auth')"
+            "localStorage.getItem('my-cook-book-auth').includes('refresh_token') && !JSON.stringify({...localStorage, ...sessionStorage}).includes('google-secret')"
         )
         click("料理本を作る")
         click("レシピを書く")
@@ -231,6 +234,17 @@ with sync_playwright() as p:
         page.get_by_text("オフラインです。", exact=False).wait_for()
         print("offline shell ok")
         page.context.set_offline(False)
+        # Signed in across restarts, and signed out for good after logout.
+        page.reload()
+        page.locator(".recipe").first.wait_for()
+        click("本棚")
+        with page.expect_navigation():
+            click("ログアウト")
+        page.get_by_text("Googleでログイン").wait_for()
+        assert page.evaluate("localStorage.length") == 0
+        page.reload()
+        page.get_by_text("Googleでログイン").wait_for()
+        print("session ok")
         touch = page.context.new_cdp_session(page)
         delay = True
         for i in range(8):

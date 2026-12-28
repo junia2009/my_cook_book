@@ -25,7 +25,7 @@ export default defineConfig({
         // 家族めもへ直接保存する設定があるときだけ通信を許可する
         if (config.env.VITE_SHOPPING_FIREBASE_KEY)
           memoOrigins =
-            " https://identitytoolkit.googleapis.com https://firestore.googleapis.com";
+            " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com";
       },
       transformIndexHtml(html, ctx) {
         if (ctx.server) return html;

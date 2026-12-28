@@ -32,21 +32,25 @@ const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 if (key && !key.startsWith("sb_publishable_"))
   throw Error("公開用キーのみ指定できます");
-// GitHub Pages shares an origin with sibling apps. Persist only the temporary
-// PKCE verifier through navigation, never the session or refresh token.
-const session = new Map<string, string>();
+// Stay signed in on this device until logout. GitHub Pages shares an origin with
+// sibling apps, so only host trusted apps there. Google's own token is never stored.
+const storageKey = "my-cook-book-auth";
+const verifier = (k: string) => k.endsWith("-code-verifier");
 const authStorage = {
-  getItem(k: string) {
-    return k.endsWith("-code-verifier")
-      ? sessionStorage.getItem(k)
-      : (session.get(k) ?? null);
-  },
+  getItem: (k: string) =>
+    (verifier(k) ? sessionStorage : localStorage).getItem(k),
   setItem(k: string, v: string) {
-    if (k.endsWith("-code-verifier")) sessionStorage.setItem(k, v);
-    else session.set(k, v);
+    if (verifier(k)) return sessionStorage.setItem(k, v);
+    if (k === storageKey) {
+      const session = JSON.parse(v);
+      delete session.provider_token;
+      delete session.provider_refresh_token;
+      v = JSON.stringify(session);
+    }
+    localStorage.setItem(k, v);
   },
   removeItem(k: string) {
-    session.delete(k);
+    localStorage.removeItem(k);
     sessionStorage.removeItem(k);
   },
 };
@@ -56,7 +60,7 @@ export const client =
         auth: {
           flowType: "pkce",
           storage: authStorage,
-          storageKey: "my-cook-book-auth",
+          storageKey,
           detectSessionInUrl: false,
         },
         global: {
@@ -64,6 +68,23 @@ export const client =
         },
       })
     : null;
+export const base = location.origin + location.pathname;
+export async function login() {
+  const { error } = await client!.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: base, queryParams: { prompt: "select_account" } },
+  });
+  if (error) throw error;
+}
+export async function signOut() {
+  // Offline sign-out can fail before the library clears its storage.
+  try {
+    await client?.auth.signOut({ scope: "local" });
+  } finally {
+    authStorage.removeItem(storageKey);
+    authStorage.removeItem(storageKey + "-code-verifier");
+  }
+}
 export async function rpc<T = boolean>(
   action: string,
   args: object = {},

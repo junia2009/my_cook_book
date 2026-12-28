@@ -17,7 +17,16 @@ import {
   PenLine,
   Clock,
 } from "@lucide/vue";
-import { client, rpc, type Entry, type Book } from "./api";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import {
+  base,
+  client,
+  login as signIn,
+  rpc,
+  signOut,
+  type Entry,
+  type Book,
+} from "./api";
 import { setGoogleToken } from "./family";
 import { turn, stopTurn, reduced } from "./motion";
 import { indexBook, search, terms, normalize } from "./search";
@@ -53,7 +62,6 @@ const keyword = ref(""),
   rename = ref(""),
   online = ref(navigator.onLine);
 const invite = ref(sessionStorage.getItem("my-cook-book-invite") || "");
-const base = location.origin + location.pathname;
 const labels = { read: "閲覧のみ", edit: "共同編集", owner: "所有者" };
 const active = computed(() => entries.value.filter((r) => !r.deleted));
 const compact = ref(false);
@@ -175,11 +183,7 @@ async function login() {
     error.value = "Googleログインには管理者による接続設定が必要です。";
     return;
   }
-  const { error: e } = await client.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: base, queryParams: { prompt: "select_account" } },
-  });
-  if (e) throw e;
+  await signIn();
 }
 function cancelInvite() {
   sessionStorage.removeItem("my-cook-book-invite");
@@ -188,9 +192,11 @@ function cancelInvite() {
 async function logout() {
   clear();
   cancelInvite();
-  await client?.auth.signOut({ scope: "local" });
-  sessionStorage.removeItem("my-cook-book-auth-code-verifier");
-  location.replace(base);
+  try {
+    await signOut();
+  } finally {
+    location.replace(base);
+  }
 }
 type Contents = {
   recipes: Entry[];
@@ -415,6 +421,7 @@ async function mutate(action: string, r?: Entry) {
   }
 }
 async function bootstrap() {
+  loadError.value = false;
   const url = new URL(location.href);
   const token = url.hash.match(/^#invite=([a-f0-9-]{72})$/)?.[1];
   if (token) {
@@ -432,16 +439,22 @@ async function bootstrap() {
     if (e) throw e;
     setGoogleToken(data.session.provider_token);
   }
-  const session = (await client.auth.getSession()).data.session;
-  client.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_OUT") clear();
-  });
+  const { data, error: e } = await client.auth.getSession();
+  if (e && isAuthRetryableFetchError(e)) {
+    // Still signed in, only the connection failed.
+    loadError.value = true;
+    return;
+  }
+  const session = data.session;
   if (session) {
     email.value = session.user.email || "";
     await shelf(undefined, true);
   } else screen.value = "login";
 }
 onMounted(() => {
+  client?.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") clear();
+  });
   run(bootstrap);
   let syncing = false;
   const sync = async () => {
@@ -501,9 +514,7 @@ onMounted(() => {
     <div class="folio" aria-hidden="true"><i></i><i></i><i></i></div>
     <template v-if="loadError">
       <p>料理本を読み込めませんでした。</p>
-      <button class="primary" @click="run(() => shelf(undefined, true))">
-        もう一度開く
-      </button>
+      <button class="primary" @click="run(bootstrap)">もう一度開く</button>
       <button @click="logout">ログアウト</button></template
     >
     <span v-else>料理帖を開いています</span>
