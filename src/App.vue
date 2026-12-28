@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, nextTick } from "vue";
 import {
   BookOpen,
   LayoutGrid,
@@ -16,6 +16,7 @@ import {
   Clock,
 } from "@lucide/vue";
 import { client, rpc, type Entry, type Book } from "./api";
+import { turn, stopTurn, reduced } from "./motion";
 import { quantity } from "./amount";
 import Print from "./Print.vue";
 import Reader from "./Reader.vue";
@@ -23,8 +24,15 @@ import Editor from "./Editor.vue";
 import Photo from "./Photo.vue";
 import Sharing from "./Sharing.vue";
 const screen = ref<
-  "login" | "shelf" | "index" | "detail" | "editor" | "share" | "settings"
->("login");
+  | "arrival"
+  | "login"
+  | "shelf"
+  | "index"
+  | "detail"
+  | "editor"
+  | "share"
+  | "settings"
+>("arrival");
 const storageWarning = ref(false);
 const email = ref(""),
   error = ref(""),
@@ -74,11 +82,26 @@ const shown = computed(() =>
           : 0,
     ),
 );
+let indexY = 0,
+  shelfY = 0,
+  tabsX = 0;
+const selected = ref("");
+const opening = ref("");
+const waiting = ref(false);
+const loadError = ref(false);
+const tabs = ref<HTMLElement>();
+function rememberIndex() {
+  if (screen.value !== "index") return;
+  indexY = scrollY;
+  tabsX = tabs.value?.scrollLeft || 0;
+}
 function top() {
   window.scrollTo(0, 0);
   error.value = "";
 }
 function reset() {
+  indexY = tabsX = 0;
+  selected.value = "";
   book.value = undefined;
   entry.value = undefined;
   entries.value = [];
@@ -86,6 +109,7 @@ function reset() {
 }
 function clear() {
   epoch++;
+  stopTurn();
   reset();
   email.value = "";
   books.value = [];
@@ -96,10 +120,20 @@ let epoch = 0;
 async function run(fn: () => Promise<void>) {
   if (busy.value) return;
   busy.value = true;
+  const timer = setTimeout(() => (waiting.value = true), 300);
   error.value = "";
   try {
     await fn();
   } catch (e) {
+    if (screen.value === "arrival") {
+      if (email.value) {
+        loadError.value = true;
+        return;
+      }
+      screen.value = "login";
+      error.value = "ログインを完了できませんでした。もう一度お試しください。";
+      return;
+    }
     const m = (e as Error).message;
     error.value =
       m === "CONFLICT"
@@ -110,6 +144,8 @@ async function run(fn: () => Promise<void>) {
           ? m
           : "処理を完了できません。接続とログイン状態をご確認ください。";
   } finally {
+    clearTimeout(timer);
+    waiting.value = false;
     busy.value = false;
   }
 }
@@ -135,41 +171,77 @@ async function logout() {
   sessionStorage.removeItem("my-cook-book-auth-code-verifier");
   location.replace(base);
 }
+type Contents = {
+  recipes: Entry[];
+  storageWarning: boolean;
+  role: Book["role"];
+  name: string;
+};
+function fillBook(b: Book, result: Contents) {
+  Object.assign(b, { role: result.role, name: result.name });
+  storageWarning.value = result.storageWarning;
+  entries.value = result.recipes;
+}
 async function shelf(id?: string, auto = false) {
-  books.value = [];
-  reset();
-  screen.value = "shelf";
-  top();
+  loadError.value = false;
   const generation = ++epoch;
   const list = await rpc<Book[]>("list");
   if (generation !== epoch) return;
-  books.value = list;
-  if (id || (auto && list.length === 1 && !invite.value))
-    await openBook(id || list[0].id);
+  const target =
+    id || (auto && list.length === 1 && !invite.value ? list[0].id : undefined);
+  if (target && list.some((b) => b.id === target)) {
+    await openBook(target, list);
+    return;
+  }
+  const commit = () => {
+    if (generation !== epoch) return;
+    reset();
+    books.value = list;
+    screen.value = "shelf";
+  };
+  if (screen.value === "arrival" || screen.value === "shelf") {
+    commit();
+    top();
+  } else await turn("back", commit, shelfY);
 }
-async function openBook(id: string) {
-  reset();
-  book.value = books.value.find((b) => b.id === id);
-  screen.value = "index";
-  top();
-  await refresh();
-  rename.value = book.value?.name || "";
+async function openBook(id: string, list = books.value) {
+  const b = list.find((item) => item.id === id);
+  if (!b) return;
+  const generation = ++epoch;
+  if (screen.value === "shelf") {
+    shelfY = scrollY;
+    opening.value = id;
+  }
+  try {
+    const result = await rpc<Contents>("open", { book: id });
+    if (generation !== epoch) return;
+    const commit = () => {
+      if (generation !== epoch) return;
+      reset();
+      books.value = list;
+      fillBook(b, result);
+      book.value = b;
+      rename.value = b.name;
+      screen.value = "index";
+    };
+    if (screen.value === "arrival") {
+      commit();
+      top();
+    } else await turn("forward", commit, 0);
+  } finally {
+    opening.value = "";
+  }
 }
 async function refresh() {
   if (!book.value) return;
   const generation = ++epoch;
   const b = book.value;
   try {
-    const result = await rpc<{
-      recipes: Entry[];
-      storageWarning: boolean;
-      role: Book["role"];
-      name: string;
-    }>("open", { book: b.id });
+    const result = await rpc<Contents>("open", { book: b.id });
     if (epoch !== generation || book.value !== b) return;
-    Object.assign(b, { role: result.role, name: result.name });
-    storageWarning.value = result.storageWarning;
-    entries.value = result.recipes;
+    fillBook(b, result);
+    if (category.value && !categories.value.includes(category.value))
+      category.value = "";
     if (
       (entry.value && !latest.value) ||
       (screen.value === "editor" && b.role === "read") ||
@@ -204,14 +276,70 @@ async function create() {
   await shelf(id);
 }
 function detail(r?: Entry) {
-  entry.value = r;
-  screen.value = r ? "detail" : "index";
-  top();
+  rememberIndex();
+  if (r) selected.value = r.id;
+  const back = !r || screen.value === "editor";
+  const source = book.value;
+  return turn(
+    back ? "back" : "forward",
+    () => {
+      if (
+        !source ||
+        book.value !== source ||
+        (r && !active.value.some((item) => item.id === r.id))
+      )
+        return;
+      entry.value = r;
+      screen.value = r ? "detail" : "index";
+      error.value = "";
+      if (!r)
+        nextTick(() => {
+          if (tabs.value) tabs.value.scrollLeft = tabsX;
+        });
+    },
+    r ? 0 : indexY,
+  );
 }
 function edit(r?: Entry) {
-  entry.value = r;
-  screen.value = "editor";
-  top();
+  rememberIndex();
+  const source = book.value;
+  void turn(
+    "forward",
+    () => {
+      if (
+        !source ||
+        book.value !== source ||
+        (r && !active.value.some((item) => item.id === r.id))
+      )
+        return;
+      entry.value = r;
+      screen.value = "editor";
+      error.value = "";
+    },
+    0,
+  );
+}
+function panel(name: "share" | "settings") {
+  rememberIndex();
+  void turn(
+    "forward",
+    () => {
+      if (book.value) screen.value = name;
+    },
+    0,
+  );
+}
+function filter(c: string, event: MouseEvent) {
+  const button = event.currentTarget as HTMLElement;
+  if (category.value !== c)
+    void turn("layout", () => {
+      category.value = c;
+    });
+  button.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: reduced() ? "instant" : "smooth",
+  });
 }
 function cancelEdit() {
   if (confirm("入力内容を破棄しますか？")) detail(latest.value);
@@ -252,31 +380,45 @@ async function bootstrap() {
   }
   const code = url.searchParams.get("code");
   if (url.hash || url.search) history.replaceState({}, "", base);
-  if (!client) return;
+  if (!client) {
+    screen.value = "login";
+    return;
+  }
   if (code) {
     const { error: e } = await client.auth.exchangeCodeForSession(code);
     if (e) throw e;
   }
   const session = (await client.auth.getSession()).data.session;
-  if (session) {
-    email.value = session.user.email || "";
-    await shelf(undefined, true);
-  }
   client.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") clear();
   });
+  if (session) {
+    email.value = session.user.email || "";
+    await shelf(undefined, true);
+  } else screen.value = "login";
 }
 onMounted(() => {
   run(bootstrap);
-  const sync = () => {
+  let syncing = false;
+  const sync = async () => {
     if (
       !document.hidden &&
       navigator.onLine &&
       email.value &&
       book.value &&
-      !busy.value
-    )
-      run(refresh);
+      !busy.value &&
+      !syncing
+    ) {
+      syncing = true;
+      try {
+        await refresh();
+      } catch {
+        if (!book.value)
+          error.value = "料理本を開けません。権限をご確認ください。";
+      } finally {
+        syncing = false;
+      }
+    }
   };
   document.addEventListener("visibilitychange", sync);
   window.addEventListener("online", () => {
@@ -305,8 +447,24 @@ onMounted(() => {
   <div v-if="error" role="alert" class="notice">
     {{ error }} <button @click="error = ''">閉じる</button>
   </div>
-  <div v-if="busy" class="progress" role="status">読み込み中…</div>
-  <div v-if="screen === 'login'" class="landing">
+  <div
+    v-if="waiting && screen !== 'arrival'"
+    class="progress"
+    role="status"
+    aria-label="読み込み中"
+  ></div>
+  <section v-if="screen === 'arrival'" class="arrival" role="status">
+    <div class="folio" aria-hidden="true"><i></i><i></i><i></i></div>
+    <template v-if="loadError">
+      <p>料理本を読み込めませんでした。</p>
+      <button class="primary" @click="run(() => shelf(undefined, true))">
+        もう一度開く
+      </button>
+      <button @click="logout">ログアウト</button></template
+    >
+    <span v-else>料理帖を開いています</span>
+  </section>
+  <div v-else-if="screen === 'login'" class="landing">
     <div class="binding">
       <div class="bookface">
         <span class="volume">家 庭 料 理</span>
@@ -367,6 +525,7 @@ onMounted(() => {
           class="binding"
           v-for="(b, i) in books"
           :key="b.id"
+          :class="{ opening: opening === b.id }"
           @click="run(() => openBook(b.id))"
         >
           <span class="bookface"
@@ -410,19 +569,10 @@ onMounted(() => {
               <span>{{ labels[book.role] }}</span><button
                 v-if="book.role === 'owner'"
                 aria-label="共有"
-                @click="
-                  screen = 'share';
-                  top();
-                "
+                @click="panel('share')"
               >
                 <UsersRound />共有</button
-              ><button
-                aria-label="設定"
-                @click="
-                  screen = 'settings';
-                  top();
-                "
-              >
+              ><button aria-label="設定" @click="panel('settings')">
                 <Settings />設定
               </button>
             </div>
@@ -445,15 +595,15 @@ onMounted(() => {
             <PenLine />レシピを書く
           </button>
         </div>
-        <nav class="cats" aria-label="分類" v-if="categories.length">
-          <button :aria-pressed="category === ''" @click="category = ''">
+        <nav ref="tabs" class="cats" aria-label="分類" v-if="categories.length">
+          <button :aria-pressed="category === ''" @click="filter('', $event)">
             すべて
           </button>
           <button
             v-for="c in categories"
             :key="c"
             :aria-pressed="category === c"
-            @click="category = c"
+            @click="filter(c, $event)"
           >
             {{ c }}
           </button>
@@ -471,14 +621,14 @@ onMounted(() => {
           <button
             aria-label="写真表示"
             :aria-pressed="!compact"
-            @click="compact = false"
+            @click="compact && turn('layout', () => (compact = false))"
           >
             <LayoutGrid />
           </button>
           <button
             aria-label="一覧表示"
             :aria-pressed="compact"
-            @click="compact = true"
+            @click="!compact && turn('layout', () => (compact = true))"
           >
             <List />
           </button>
@@ -488,7 +638,10 @@ onMounted(() => {
             v-for="(r, i) in shown"
             :key="r.id"
             class="recipe"
-            :class="{ illustrated: !r.data.cover && !r.data.thumb }"
+            :class="{
+              chosen: selected === r.id,
+              illustrated: !r.data.cover && !r.data.thumb,
+            }"
             @click="detail(r)"
           >
             <span class="picture" aria-hidden="true">
@@ -617,7 +770,7 @@ onMounted(() => {
             (id) =>
               run(async () => {
                 await refresh();
-                detail(active.find((r) => r.id === id));
+                await detail(active.find((r) => r.id === id));
               })
           "
         /></section

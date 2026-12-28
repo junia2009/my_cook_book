@@ -11,7 +11,11 @@ with sync_playwright() as p:
     books = []
     book = str(uuid.uuid4())
 
+    delay = False
+
     def serve(route):
+        if delay:
+            time.sleep(.25)
         req = route.request
         if "/auth/v1/token" in req.url:
             return route.fulfill(
@@ -129,6 +133,55 @@ with sync_playwright() as p:
         page.reload()
         page.get_by_text("オフラインです。", exact=False).wait_for()
         print("offline shell ok")
+        page.context.set_offline(False)
+        delay = True
+        for i in range(8):
+            data = dict(recipes[0]["data"], title=f"料理{i}", cover="", thumb="")
+            recipes.append(dict(recipes[0], id=str(i), data=data))
+        page.add_init_script("""window.trace=[];
+          function sample(){
+            const state = [
+              document.querySelector('#app>main')?.className,
+              document.querySelector('.landing')?'login':'',
+              document.querySelector('.arrival')?'arrival':'',
+              document.querySelectorAll('.recipe').length,
+              document.querySelector('.picture img')?'photo':''
+            ].join(' ').trim();
+            if(state!==window.lastState){
+              window.trace.push([Math.round(performance.now()),state]);
+              window.lastState=state;
+            }
+            requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        """)
+        page.evaluate(
+            "sessionStorage.setItem('my-cook-book-auth-code-verifier', JSON.stringify('example'))"
+        )
+        page.goto("http://127.0.0.1:5174/?code=mock-code")
+        page.locator(".gallery .picture img").first.wait_for()
+        page.wait_for_timeout(350)
+        trace = page.evaluate("window.trace")
+        print("arrival", trace)
+        assert any("index" in s for _, s in trace)
+        assert all("login" not in s and "shelf" not in s and
+                   ("index" not in s or "9" in s) for _, s in trace)
+        delay = False
+        last = page.locator(".recipe").last
+        last.scroll_into_view_if_needed()
+        old = page.evaluate("scrollY")
+        assert old > 0
+        last.click()
+        click("目次")
+        page.wait_for_timeout(500)
+        assert abs(page.evaluate("scrollY") - old) < 2
+        page.evaluate("document.querySelectorAll('.recipe').forEach(r=>r.click())")
+        page.locator(".description h2").wait_for()
+        assert page.locator(".description h2").inner_text() == recipes[-1]["data"]["title"]
+        page.emulate_media(reduced_motion="reduce")
+        click("目次")
+        last.wait_for()
+        print("navigation ok")
     except Exception:
         print(page.locator("body").inner_text()[:450])
         raise

@@ -24,7 +24,13 @@ watch(
 );
 </script>
 <template>
-  <img v-if="url" :src="url" :alt="alt" /><small v-else-if="failed"
+  <img class="ink-photo" v-if="url" :key="url" :src="url" :alt="alt" /><small
+    v-else-if="failed"
     >写真を取得できません</small
-  ><span v-else class="loading">読み込み中…</span>
+  ><span
+    v-else
+    class="loading"
+    role="status"
+    aria-label="写真を読み込み中"
+  ></span>
 </template>
