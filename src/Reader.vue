@@ -10,6 +10,7 @@ import {
   BookOpen,
   Sun,
 } from "@lucide/vue";
+import Print from "./Print.vue";
 import Photo from "./Photo.vue";
 import { quantity } from "./amount";
 import type { Entry, Role } from "./api";
@@ -90,23 +91,46 @@ function exit() {
       <button @click="emit('back')"><ChevronLeft />目次</button
       ><button v-if="role !== 'read'" @click="emit('edit')">編集</button>
     </div>
-    <Photo v-if="d.cover" :path="d.cover" :alt="d.title" />
-    <h2>{{ d.title }}</h2>
-    <p class="meta">
-      {{ d.category }} <Clock v-if="d.minutes" />
-      {{ d.minutes ? d.minutes + "分" : "" }}　{{ entry.author }} ·
-      {{ new Date(entry.changed).toLocaleDateString("ja") }}
-    </p>
-    <button class="primary wide" @click="jump(0)">
-      <Utensils />作り始める
-    </button>
+
+    <div class="spread">
+      <div class="front">
+        <Photo v-if="d.cover" :path="d.cover" :alt="d.title" /><Print v-else />
+      </div>
+      <div class="description">
+        <span class="rubric">{{ d.category }}</span>
+        <h2>{{ d.title }}</h2>
+        <p class="meta">
+          <template v-if="d.minutes"><Clock />{{ d.minutes }}分</template
+          ><span v-if="d.servings">{{ d.servings }}人分</span
+          ><span>全{{ d.steps.length }}工程</span>
+        </p>
+        <small
+          >{{ entry.author }}　{{
+            new Date(entry.changed).toLocaleDateString("ja")
+          }}
+          更新</small
+        >
+        <button class="primary wide" @click="jump(0)">
+          <Utensils />作り始める
+        </button>
+      </div>
+    </div>
   </template>
   <template v-else>
     <div class="row">
-      <strong>{{ index + 1 }} / {{ d.steps.length }}　{{ d.title }}</strong
-      ><button @click="exit">終了</button>
+      <strong>{{ d.title }}</strong><button @click="exit">終了</button>
     </div>
-    <button @click="wanted ? release() : ((wanted = true), light())">
+    <div class="cookprogress">
+      <b
+        >手順 {{ index + 1 }} <small> / {{ d.steps.length }}</small></b
+      >
+      <progress :value="index + 1" :max="d.steps.length" />
+    </div>
+    <button
+      class="light"
+      :aria-pressed="awake"
+      @click="wanted ? release() : ((wanted = true), light())"
+    >
       <Sun />{{ awake ? "点灯を解除" : "画面を点けたまま" }}</button
     ><small>{{ hint }}</small>
     <p v-if="people !== d.servings">
@@ -132,14 +156,17 @@ function exit() {
   </template>
   <section
     v-if="index < 0 || materials"
+    class="pantry"
     :class="{ sheet: materials }"
     @keydown.esc="materials = false"
   >
     <div class="row">
-      <h3>材料</h3>
+      <h3>
+        材料 <small>{{ checks.length }} / {{ d.ingredients.length }}</small>
+      </h3>
       <button v-if="materials" @click="materials = false">手順に戻る</button>
     </div>
-    <div v-if="d.servings" class="row">
+    <div v-if="d.servings" class="row portions">
       <div>
         <button
           aria-label="人数を減らす"
@@ -172,14 +199,16 @@ function exit() {
     >
   </section>
   <template v-if="index < 0">
-    <h3>作り方</h3>
-    <section v-for="(s, n) in d.steps" class="line">
-      <Photo v-if="s.photo" :path="s.photo" :alt="'手順' + (n + 1)" />
-      <p>
-        <strong>{{ n + 1 }}　</strong>{{ s.text }}
-      </p>
-    </section>
-    <aside v-if="d.memo">
+    <div class="steps">
+      <h3>作り方</h3>
+      <section v-for="(s, n) in d.steps" class="line step">
+        <Photo v-if="s.photo" :path="s.photo" :alt="'手順' + (n + 1)" />
+        <p>
+          <strong>{{ n + 1 }}</strong>{{ s.text }}
+        </p>
+      </section>
+    </div>
+    <aside class="memo" v-if="d.memo">
       <b>共有メモ</b>
       <p>{{ d.memo }}</p>
     </aside>
