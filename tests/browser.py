@@ -87,7 +87,27 @@ with sync_playwright() as p:
         touch.send("Input.dispatchTouchEvent", dict(
             type="touchCancel" if cancel else "touchEnd", touchPoints=[]
         ))
-        page.wait_for_timeout(100)
+        page.locator(".turning").wait_for(state="detached")
+
+    def hold_and_reverse(y):
+        def finger(kind, x):
+            touch.send("Input.dispatchTouchEvent", dict(
+                type=kind, touchPoints=[dict(x=x, y=y)] if x else []
+            ))
+        finger("touchStart", 260)
+        for x in [235, 206, 180, 140, 100]:
+            finger("touchMove", x)
+        page.wait_for_timeout(80)
+        leaves = page.locator(".turning > .leaf")
+        assert leaves.count() == 2
+        old, new = [leaves.nth(i).bounding_box() for i in range(2)]
+        assert abs(old["x"] + old["width"] - new["x"]) < 1
+        assert abs(old["x"] - page.locator(".turning").bounding_box()["x"] + 160) < 2
+        for x in [148, 210, 255]:
+            finger("touchMove", x)
+        finger("touchEnd", None)
+        page.wait_for_timeout(300)
+        assert not page.locator(".incoming").count()
 
     def check():
         page.wait_for_timeout(100)
@@ -120,6 +140,8 @@ with sync_playwright() as p:
         check()
         click("作り始める")
         page.get_by_text("切る").wait_for()
+        hold_and_reverse(340)
+        assert page.locator(".instruction").inner_text() == "切る"
         swipe(250, 65, 340)
         page.locator(".instruction").get_by_text("焼く").wait_for()
         swipe(250, 65, 340)
@@ -127,6 +149,7 @@ with sync_playwright() as p:
         swipe(65, 250, 340)
         page.locator(".instruction").get_by_text("切る").wait_for()
         click("次へ")
+        page.locator(".incoming").wait_for(state="detached")
         click("材料")
         click("手順に戻る")
         click("完了")
@@ -221,13 +244,22 @@ with sync_playwright() as p:
                                   (250,180,160,False)]:
             swipe(a,b,dy=dy,cancel=cancelled)
             assert page.locator(".description h2").inner_text() == recipes[0]["data"]["title"]
+        hold_and_reverse(200)
+        assert page.locator(".check input").first.is_checked()
         swipe(250,65)
         assert page.locator(".description h2").inner_text() == recipes[1]["data"]["title"]
         swipe(65,250)
         assert page.locator(".check input").first.is_checked()
         page.get_by_text("450g").wait_for()
         page.get_by_label("次のレシピ").click()
+        page.locator(".incoming").wait_for(state="detached")
         page.get_by_label("前のレシピ").click()
+        page.locator(".incoming").wait_for(state="detached")
+        page.emulate_media(reduced_motion="reduce")
+        swipe(250,65)
+        assert page.locator(".description h2").inner_text() == recipes[1]["data"]["title"]
+        swipe(65,250)
+        page.emulate_media(reduced_motion="no-preference")
         print("swipe ok")
         click("目次")
         page.locator(".gallery .picture img").first.wait_for()

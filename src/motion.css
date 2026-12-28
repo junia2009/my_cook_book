@@ -203,13 +203,6 @@ body:has(.sheet[open]) {
   .cookprogress progress::-webkit-progress-value {
     transition: width 0.3s var(--glide);
   }
-  .instruction-page {
-    --from: 28px;
-    animation: advance 245ms var(--settle);
-  }
-  .instruction-page.previous {
-    --from: -28px;
-  }
   .pantry.sheet[open] {
     animation: slide-up 0.28s var(--settle);
   }
@@ -346,24 +339,51 @@ main.detail {
   color: var(--green);
   white-space: nowrap;
 }
-.leaf-tab {
-  position: fixed;
-  top: 45%;
-  right: 0;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  pointer-events: none;
-  color: var(--paper);
-  background: var(--green);
-  padding: 10px 6px 10px 14px;
-  border-radius: 4px 0 0 4px;
-  font: 600 18px var(--serif);
-  box-shadow: 0 2px 5px #30230b25;
+
+.deck {
+  position: relative;
+  overflow: clip;
+  overflow-anchor: none;
+  touch-action: pan-y pinch-zoom;
 }
-.leaf-tab.left {
-  right: auto;
+.leaf {
+  position: relative;
+  width: 100%;
+  display: flow-root;
+  background: var(--paper);
+}
+.leaf.incoming {
+  position: absolute;
   left: 0;
-  padding: 10px 14px 10px 6px;
-  border-radius: 0 4px 4px 0;
+  pointer-events: none;
+}
+.turning > .leaf {
+  will-change: transform;
+  pointer-events: none;
+  min-height: 100svh;
+}
+.turning > .leaf:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    #69420f1f,
+    transparent 14px,
+    transparent calc(100% - 8px),
+    #69420f10
+  );
+  border-inline-start: 1px solid #69420f16;
+}
+.step-deck {
+  margin-inline: calc(-1 * var(--gutter));
+  min-height: 52svh;
+}
+.step-deck > .leaf {
+  padding-inline: var(--gutter);
+  min-height: 52svh;
+}
+.reader.cooking .controls {
+  z-index: 3;
 }

@@ -19,6 +19,7 @@ import { client, rpc, type Entry, type Book } from "./api";
 import { turn, stopTurn, reduced } from "./motion";
 import { quantity } from "./amount";
 import Print from "./Print.vue";
+import Pager from "./Pager.vue";
 import Reader from "./Reader.vue";
 import Editor from "./Editor.vue";
 import Photo from "./Photo.vue";
@@ -280,12 +281,19 @@ const portions = new Map<string, { people: number; checks: number[] }>();
 watch(screen, (value) => {
   if (value !== "detail") portions.clear();
 });
-function browse(by: number, people: number, checks: number[]) {
-  const current = entry.value;
-  const next = shown.value[position.value + by];
-  if (!current || busy.value || position.value < 0 || !next) return;
-  portions.set(current.id + ":" + current.version, { people, checks });
-  void detail(next);
+function pageEntry(n: number) {
+  return n === position.value ? entry.value! : shown.value[n];
+}
+function pageKey(n: number) {
+  const r = pageEntry(n);
+  return r ? r.id + ":" + r.version : "";
+}
+function browse(n: number) {
+  if (busy.value || !shown.value[n]) return;
+  stopTurn();
+  entry.value = shown.value[n];
+  error.value = "";
+  nextTick(() => window.scrollTo(0, 0));
 }
 function detail(r?: Entry) {
   rememberIndex();
@@ -757,21 +765,31 @@ onMounted(() => {
           </p>
           <button @click="logout">ログアウト</button>
         </template>
-        <Reader
+        <Pager
           v-if="screen === 'detail' && entry && latest"
-          :key="entry.id + ':' + entry.version"
-          :role="book.role"
-          :entry="entry"
-          :latest="latest"
           :position="position"
           :total="shown.length"
-          :saved="portions.get(entry.id + ':' + entry.version)"
-          @browse="browse"
-          @edit="edit(entry)"
-          @back="detail()"
-          @reload="detail(latest)"
-          @action="(a) => run(() => mutate(a, entry))"
-        />
+          :key-at="pageKey"
+          @change="browse"
+          v-slot="{ n, turn: flip }"
+        >
+          <Reader
+            :role="book.role"
+            :entry="pageEntry(n)"
+            :latest="n === position ? latest : pageEntry(n)"
+            :position="n"
+            :total="shown.length"
+            :saved="portions.get(pageKey(n))"
+            @progress="
+              (people, checks) => portions.set(pageKey(n), { people, checks })
+            "
+            @browse="flip"
+            @edit="edit(entry)"
+            @back="detail()"
+            @reload="detail(latest)"
+            @action="(a) => run(() => mutate(a, entry))"
+          />
+        </Pager>
         <Editor
           v-if="screen === 'editor'"
           :book="book.id"
