@@ -38,7 +38,7 @@ export default defineConfig({
           fileName: "sw.js",
           source: `
 const cacheName='my-cook-book-${randomUUID()}'
-const files=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./teriyaki.webp',...${JSON.stringify(files)}]
+const files=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png',...${JSON.stringify(files)}]
 const allowed=new Set(files.map(p=>new URL(p,self.registration.scope).href))
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(files))))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(names=>Promise.all(names.filter(n=>n.startsWith('my-cook-book-')&&n!==cacheName).map(n=>caches.delete(n))))))

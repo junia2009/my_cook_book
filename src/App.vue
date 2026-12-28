@@ -2,6 +2,10 @@
 import { ref, computed, onMounted } from "vue";
 import {
   BookOpen,
+  LayoutGrid,
+  List,
+  RefreshCw,
+  ArrowRight,
   Plus,
   ChevronRight,
   ChevronLeft,
@@ -10,10 +14,10 @@ import {
   Settings,
   PenLine,
   Clock,
-  CookingPot,
-  BookMarked,
 } from "@lucide/vue";
 import { client, rpc, type Entry, type Book } from "./api";
+import { quantity } from "./amount";
+import Print from "./Print.vue";
 import Reader from "./Reader.vue";
 import Editor from "./Editor.vue";
 import Photo from "./Photo.vue";
@@ -38,26 +42,37 @@ const invite = ref(sessionStorage.getItem("my-cook-book-invite") || "");
 const base = location.origin + location.pathname;
 const labels = { read: "閲覧のみ", edit: "共同編集", owner: "所有者" };
 const active = computed(() => entries.value.filter((r) => !r.deleted));
+const compact = ref(false);
+const sort = ref("recent");
 const latest = computed(() =>
   active.value.find((r) => r.id === entry.value?.id),
 );
 const categories = computed(() => [
   ...new Set(active.value.map((r) => r.data.category).filter(Boolean)),
 ]);
+const numberTag = (i: number) => String(i + 1).padStart(2, "0");
 const normalize = (s: string) => s.normalize("NFKC").toLowerCase();
 const shown = computed(() =>
-  active.value.filter(({ data: d }) => {
-    const hay = normalize(
-      [d.title, ...d.ingredients.map((i) => i.name)].join(" "),
-    );
-    return (
-      (!category.value || d.category === category.value) &&
-      normalize(keyword.value)
-        .trim()
-        .split(/\s+/)
-        .every((k) => hay.includes(k))
-    );
-  }),
+  active.value
+    .filter(({ data: d }) => {
+      const hay = normalize(
+        [d.title, ...d.ingredients.map((i) => i.name)].join(" "),
+      );
+      return (
+        (!category.value || d.category === category.value) &&
+        normalize(keyword.value)
+          .trim()
+          .split(/\s+/)
+          .every((k) => hay.includes(k))
+      );
+    })
+    .sort((a, b) =>
+      sort.value === "title"
+        ? a.data.title.localeCompare(b.data.title, "ja")
+        : sort.value === "time"
+          ? (a.data.minutes || Infinity) - (b.data.minutes || Infinity)
+          : 0,
+    ),
 );
 function top() {
   window.scrollTo(0, 0);
@@ -292,47 +307,43 @@ onMounted(() => {
   </div>
   <div v-if="busy" class="progress" role="status">読み込み中…</div>
   <div v-if="screen === 'login'" class="landing">
-    <div class="paper">
-      <div class="brand"><img src="/icon-192.png" alt="" />わが家の料理帖</div>
-      <div class="intro">
-        <span class="kicker">MY COOK BOOK</span>
-        <h1>いつもの味を、<br />一冊に。</h1>
-        <p>
-          お気に入りのレシピを写真とともに。<br />家族や友人と、一緒に育てる料理帖。
-        </p>
-        <p v-if="invite">招待されたアカウントでログインしてください。</p>
-        <button class="google" @click="run(login)" :disabled="busy || !online">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76C14.73 18.24 13.48 18.63 12 18.63c-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 5.37c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.56 10.56 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37z"
-            /></svg
-          >Googleでログイン
-        </button>
-        <small>初めての方もこちらから</small>
+    <div class="binding">
+      <div class="bookface">
+        <span class="volume">家 庭 料 理</span>
+        <h1>わが家の料理帖</h1>
+        <Print /><span class="imprint">MY COOK BOOK</span>
       </div>
-      <footer><BookMarked /> 招待した人だけに共有できます</footer>
     </div>
-    <figure>
-      <img src="/teriyaki.webp" alt="食卓に並ぶ鶏の照り焼きとごはん" />
-      <figcaption>鶏の照り焼き</figcaption>
-    </figure>
+    <div class="intro">
+      <h2>いつもの味を、<br />一冊に。</h2>
+      <p>家族や友人と、写真で残す料理の記録。</p>
+      <p v-if="invite">招待されたアカウントでログインしてください。</p>
+      <button class="google" @click="run(login)" :disabled="busy || !online">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76C14.73 18.24 13.48 18.63 12 18.63c-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 5.37c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.56 10.56 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37z"
+          /></svg
+        >Googleでログイン
+      </button>
+      <small>初めての方もこちらから</small>
+    </div>
   </div>
-  <main v-else :inert="busy">
+  <main v-else :inert="busy" :class="screen">
     <header v-if="screen !== 'detail' && screen !== 'editor'">
-      <div class="brand"><img src="/icon-192.png" alt="" />わが家の料理帖</div>
+      <div class="brand"><span class="seal">食</span>わが家の料理帖</div>
       <button v-if="screen === 'shelf'" @click="logout">ログアウト</button
       ><button v-else @click="run(() => shelf())"><BookOpen />本棚</button>
     </header>
@@ -343,18 +354,33 @@ onMounted(() => {
         <button class="primary" @click="run(accept)">参加する</button
         ><button @click="cancelInvite">閉じる</button>
       </aside>
-      <h2>本棚</h2>
-      <p>{{ email }}</p>
-      <button
-        class="shelf line"
-        v-for="b in books"
-        @click="run(() => openBook(b.id))"
-      >
-        <BookMarked /><b>{{ b.name }}</b
-        ><small>{{ labels[b.role] }}</small
-        ><ChevronRight />
-      </button>
-      <form @submit.prevent="run(create)">
+      <div class="row shelfTitle">
+        <h2>
+          本棚 <small>{{ books.length }}冊</small>
+        </h2>
+        <button aria-label="更新" @click="run(() => shelf())">
+          <RefreshCw />
+        </button>
+      </div>
+      <div class="library" v-if="books.length">
+        <button
+          class="binding"
+          v-for="(b, i) in books"
+          :key="b.id"
+          @click="run(() => openBook(b.id))"
+        >
+          <span class="bookface"
+            ><span class="volume">第 {{ numberTag(i) }} 帖</span
+            ><b>{{ b.name }}</b
+            ><Print :variant="i % 3" /><span class="imprint">{{
+              labels[b.role]
+            }}</span></span
+          >
+        </button>
+      </div>
+      <form class="create" @submit.prevent="run(create)">
+        <Print v-if="!books.length" />
+
         <label
           >{{ books.length ? "新しい料理本" : "最初の料理本を作る"
           }}<input
@@ -364,84 +390,176 @@ onMounted(() => {
             placeholder="料理本の名前" /></label
         ><button class="primary"><Plus />料理本を作る</button>
       </form>
-      <button @click="run(() => shelf())">更新</button>
+      <small class="identity">{{ email }}</small>
     </section>
     <template v-if="book">
       <section v-if="screen === 'index'">
         <aside v-if="storageWarning && book.role === 'owner'">
           全体の写真容量が800 MBに達しました。900 MBで写真の追加を停止します。
         </aside>
-        <div class="row">
-          <h2>{{ book.name }}</h2>
+
+        <div class="jacket">
           <div>
-            <button
-              v-if="book.role === 'owner'"
-              aria-label="共有"
-              @click="screen = 'share'"
+            <span class="imprint"
+              >第
+              {{ numberTag(books.findIndex((b) => b.id === book?.id)) }} 帖　
+              /　全 {{ active.length }} 品</span
             >
-              <UsersRound /></button
-            ><button aria-label="設定" @click="screen = 'settings'">
-              <Settings />
-            </button>
+            <h2>{{ book.name }}</h2>
+            <div class="manage">
+              <span>{{ labels[book.role] }}</span><button
+                v-if="book.role === 'owner'"
+                aria-label="共有"
+                @click="
+                  screen = 'share';
+                  top();
+                "
+              >
+                <UsersRound />共有</button
+              ><button
+                aria-label="設定"
+                @click="
+                  screen = 'settings';
+                  top();
+                "
+              >
+                <Settings />設定
+              </button>
+            </div>
           </div>
+          <Print :variant="books.findIndex((b) => b.id === book?.id) % 3" />
         </div>
-        <div class="row">
-          <small>{{ labels[book.role] }}　全 {{ active.length }} 品</small
-          ><button v-if="book.role !== 'read'" class="primary" @click="edit()">
+        <div class="tools">
+          <label class="search"
+            ><Search /><input
+              type="search"
+              v-model="keyword"
+              placeholder="料理名・材料で探す"
+              aria-label="料理名・材料で探す"
+          /></label>
+          <button
+            v-if="book.role !== 'read'"
+            class="primary write"
+            @click="edit()"
+          >
             <PenLine />レシピを書く
           </button>
         </div>
-        <label class="search"
-          ><Search /><input
-            type="search"
-            v-model="keyword"
-            placeholder="料理名・材料で探す"
-            aria-label="料理名・材料で探す"
-        /></label>
-        <nav class="cats" v-if="categories.length">
-          <button :class="{ on: !category }" @click="category = ''">
-            すべて</button
-          ><button
+        <nav class="cats" aria-label="分類" v-if="categories.length">
+          <button :aria-pressed="category === ''" @click="category = ''">
+            すべて
+          </button>
+          <button
             v-for="c in categories"
-            :class="{ on: category === c }"
+            :key="c"
+            :aria-pressed="category === c"
             @click="category = c"
           >
             {{ c }}
           </button>
         </nav>
-        <div class="grid">
+        <div class="contents" v-if="active.length">
+          <h3>
+            {{ keyword || category ? "検索結果" : "目次" }}
+            <small>{{ shown.length }}品</small>
+          </h3>
+          <select v-model="sort" aria-label="並び順">
+            <option value="recent">更新順</option>
+            <option value="title">名前順</option>
+            <option value="time">時間が短い順</option>
+          </select>
           <button
-            v-for="r in shown"
+            aria-label="写真表示"
+            :aria-pressed="!compact"
+            @click="compact = false"
+          >
+            <LayoutGrid />
+          </button>
+          <button
+            aria-label="一覧表示"
+            :aria-pressed="compact"
+            @click="compact = true"
+          >
+            <List />
+          </button>
+        </div>
+        <div :class="compact ? 'listing' : 'gallery'">
+          <button
+            v-for="(r, i) in shown"
             :key="r.id"
             class="recipe"
+            :class="{ illustrated: !r.data.cover && !r.data.thumb }"
             @click="detail(r)"
           >
-            <Photo
-              v-if="r.data.thumb || r.data.cover"
-              :path="r.data.thumb || r.data.cover"
-              :alt="r.data.title"
-            />
-            <div v-else class="plain">{{ r.data.title }}</div>
-            <b>{{ r.data.title }}</b><small
-              >{{ r.data.category }} <Clock v-if="r.data.minutes" />{{
-                r.data.minutes ? r.data.minutes + "分" : ""
-              }}</small
-            >
+            <span class="picture" aria-hidden="true">
+              <Photo
+                v-if="r.data.thumb || r.data.cover"
+                :path="
+                  (!i && !compact && r.data.cover) ||
+                  r.data.thumb ||
+                  r.data.cover
+                "
+                alt=""
+              />
+              <span v-else class="slip">
+                <span v-for="item in r.data.ingredients.slice(0, 3)"
+                  ><span>{{ item.name }}</span
+                  ><span>{{
+                    quantity(item, r.data.servings, r.data.servings)
+                  }}</span></span
+                >
+              </span>
+            </span>
+            <span class="caption">
+              <span class="rubric"
+                ><i>{{ numberTag(i) }}</i> {{ r.data.category }}</span
+              >
+              <b>{{ r.data.title }}</b>
+              <span class="summary"
+                >{{
+                  r.data.ingredients
+                    .slice(0, 4)
+                    .map((v) => v.name)
+                    .join("、")
+                }}{{ r.data.ingredients.length > 4 ? " ほか" : "" }}</span
+              >
+              <small
+                ><template v-if="r.data.minutes"
+                  ><Clock />{{ r.data.minutes }}分</template
+                ><template v-if="r.data.servings"
+                  >　{{ r.data.servings }}人分</template
+                ></small
+              >
+              <span class="readmore">レシピを開く <ArrowRight /></span
+            ></span>
+            <ChevronRight class="next" />
           </button>
         </div>
         <div class="empty" v-if="!shown.length && !busy">
-          <CookingPot />
+          <Print :variant="active.length ? 1 : 2" />
           <h3>
             {{
-              active.length ? "見つかりませんでした" : "まだレシピがありません"
+              active.length
+                ? "見つかりませんでした"
+                : "最初の一品を、この本に。"
             }}
           </h3>
           <button v-if="active.length" @click="keyword = category = ''">
             検索条件を解除
           </button>
+          <p v-else>
+            {{
+              book.role === "read"
+                ? "まだレシピがありません。"
+                : "「レシピを書く」から追加できます。"
+            }}
+          </p>
         </div>
       </section>
       <section class="page" v-else>
+        <div v-if="screen === 'editor'" class="editorbook">
+          <BookOpen />{{ book.name }}
+        </div>
         <button
           v-if="screen === 'settings' || screen === 'share'"
           @click="detail()"

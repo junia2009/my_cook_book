@@ -2,6 +2,7 @@
 import { ref, onUnmounted } from "vue";
 import { Plus, ArrowUp, ArrowDown, X, Camera } from "@lucide/vue";
 import { rpc, upload, type Entry, type Recipe } from "./api";
+import Print from "./Print.vue";
 import Photo from "./Photo.vue";
 const props = defineProps<{ book: string; entry?: Entry; latest?: Entry }>();
 const emit = defineEmits<{ saved: [id: string]; cancel: []; reload: [] }>();
@@ -82,10 +83,16 @@ async function save() {
 <template>
   <form @submit.prevent="save">
     <fieldset :disabled="busy">
-      <div class="row">
+      <div class="row edithead">
         <h2>{{ entry ? "レシピを編集" : "レシピを書く" }}</h2>
-        <button type="button" @click="emit('cancel')">閉じる</button>
+        <div>
+          <button type="button" @click="emit('cancel')">閉じる</button
+          ><button class="primary" type="submit">
+            {{ busy ? "処理中…" : "保存" }}
+          </button>
+        </div>
       </div>
+      <p class="notice" role="alert" v-if="error">{{ error }}</p>
       <aside v-if="latest && latest.version !== entry?.version">
         他の人が更新しました。入力を控えてから閉じてください。
         <details>
@@ -98,56 +105,63 @@ async function save() {
           {{ latest.data.memo }}
         </details>
       </aside>
-      <label
-        >料理名<input
-          v-model.trim="data.title"
-          required
-          maxlength="100"
-          placeholder="例　鶏の照り焼き"
-      /></label>
-      <img
-        v-if="previews[data.cover]"
-        :src="previews[data.cover]"
-        alt="選択中の完成写真"
-      /><Photo v-else-if="data.cover" :path="data.cover" alt="完成写真" />
-      <div class="row">
-        <label class="picker"
-          ><Camera />完成写真を選ぶ<input
-            type="file"
-            accept="image/*"
-            @change="pick($event)"
+      <section class="basics">
+        <label class="titleinput"
+          >料理名<input
+            v-model.trim="data.title"
+            required
+            maxlength="100"
+            placeholder="例　鶏の照り焼き"
         /></label>
-        <button
-          v-if="data.cover"
-          type="button"
-          @click="data.cover = data.thumb = ''"
-        >
-          写真を外す
-        </button>
-      </div>
-      <label
-        >分類<input
-          v-model.trim="data.category"
-          maxlength="24"
-          placeholder="主菜、おやつ など"
-      /></label>
-      <div class="pair">
+        <div class="upload" :class="{ filled: data.cover }">
+          <Print v-if="!data.cover" />
+          <img
+            v-if="previews[data.cover]"
+            :src="previews[data.cover]"
+            alt="選択中の完成写真"
+          /><Photo v-else-if="data.cover" :path="data.cover" alt="完成写真" />
+          <div class="row">
+            <label class="picker"
+              ><Camera />完成写真を選ぶ<input
+                type="file"
+                accept="image/*"
+                @change="pick($event)"
+            /></label>
+            <button
+              v-if="data.cover"
+              type="button"
+              @click="data.cover = data.thumb = ''"
+            >
+              写真を外す
+            </button>
+          </div>
+        </div>
         <label
-          >何人分<input
-            type="number"
-            min="0"
-            max="99"
-            v-model.number="data.servings" /></label
-        ><label
-          >調理時間（分）<input
-            type="number"
-            min="0"
-            max="9999"
-            v-model.number="data.minutes"
+          >分類<input
+            v-model.trim="data.category"
+            maxlength="24"
+            placeholder="主菜、おやつ など"
         /></label>
-      </div>
-      <small>人数・時間は未設定なら 0 のままで保存できます。</small>
-      <h3>材料</h3>
+        <div class="pair">
+          <label
+            >何人分<input
+              type="number"
+              min="0"
+              max="99"
+              placeholder="未設定"
+              v-model.number="data.servings" /></label
+          ><label
+            >調理時間（分）<input
+              type="number"
+              min="0"
+              max="9999"
+              placeholder="未設定"
+              v-model.number="data.minutes"
+          /></label>
+        </div>
+        <small>人数・時間は未設定なら 0 のままで保存できます。</small>
+      </section>
+      <h3><i>01</i>材料</h3>
       <small>数字・小数・分数（1/2）は人数に合わせて換算します。</small>
       <div class="line" v-for="(i, n) in data.ingredients" :key="n">
         <div class="ingredients">
@@ -182,8 +196,8 @@ async function save() {
       >
         <Plus />材料を追加
       </button>
-      <h3>作り方</h3>
-      <div class="line" v-for="(s, n) in data.steps" :key="keys[n]">
+      <h3><i>02</i>作り方</h3>
+      <div class="line stepinput" v-for="(s, n) in data.steps" :key="keys[n]">
         <div class="row">
           <strong>手順 {{ n + 1 }}</strong>
           <div>
@@ -248,13 +262,14 @@ async function save() {
         <Plus />手順を追加
       </button>
       <label
-        >共有メモ<textarea
+        ><h3><i>03</i>共有メモ</h3>
+        <textarea
           v-model="data.memo"
           placeholder="この本の全員に見えます"
         ></textarea>
       </label>
-      <p role="alert" v-if="error">{{ error }}</p>
-      <button class="primary wide">
+
+      <button class="primary wide save">
         {{ busy ? "処理中…" : "この料理本に保存" }}
       </button>
     </fieldset>
