@@ -55,7 +55,12 @@ export function openList(docs: Doc[]) {
 export type Draft = { memo: string; source: string; items: [string, string][] };
 
 // 本人の Google 認証で家族めもに保存する。閲覧と書き込みの可否は家族めも側のルールが判定する。
-export function memoClient(key: string, project: string, send = fetch) {
+export function memoClient(
+  key: string,
+  project: string,
+  pushUrl = "",
+  send = fetch,
+) {
   const root = `projects/${project}/databases/(default)/documents`;
   const api = `https://firestore.googleapis.com/v1/${root}`;
   let session: { google: string; token: string; uid: string } | undefined;
@@ -93,6 +98,20 @@ export function memoClient(key: string, project: string, send = fetch) {
     );
     if (!result.idToken) throw Error("UNAUTHENTICATED");
     return (session = { google, token: result.idToken, uid: result.localId });
+  }
+
+  // 相手の端末への通知。届かなくても保存は成功しているので、失敗は無視する
+  function notify(name: string, kind: string, from: string, token: string) {
+    if (!pushUrl) return;
+    send(pushUrl, {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ memo: name.split("/").pop(), kind, from }),
+    }).catch(() => {});
   }
 
   // 同じ draft で再試行しても、項目やメモは二重にならない
@@ -150,7 +169,11 @@ export function memoClient(key: string, project: string, send = fetch) {
     });
     const readBy = { arrayValue: { values: [author] } };
     const existing = target?.fields?.items?.mapValue?.fields ?? {};
-    if (target && draft.items.every(([id]) => id in existing)) return "added";
+    if (target && draft.items.every(([id]) => id in existing)) {
+      const kind = target.name === name ? "created" : "added";
+      notify(target.name, kind, author.stringValue, token);
+      return kind;
+    }
     const write = target
       ? {
           update: {
@@ -186,7 +209,9 @@ export function memoClient(key: string, project: string, send = fetch) {
           currentDocument: { exists: false },
         };
     await call(`${api}:commit`, { writes: [write] }, token);
-    return target ? "added" : "created";
+    const kind = target ? "added" : "created";
+    notify(target?.name ?? name, kind, author.stringValue, token);
+    return kind;
   }
   return { save, clear: () => (session = undefined) };
 }
