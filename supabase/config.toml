@@ -1,0 +1,4 @@
+project_id = "my-cook-book"
+[functions.photo]
+# Auth is checked with getUser inside the function. Maintenance uses its own secret.
+verify_jwt = false
