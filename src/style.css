@@ -844,11 +844,6 @@ main.detail:has(.reader.cooking) {
   background: var(--green);
   color: white;
 }
-.portion-note {
-  font-size: 14px;
-  margin: 8px 0 0;
-  color: #675f50;
-}
 .instruction-page {
   width: min(100%, 780px);
   margin: auto;

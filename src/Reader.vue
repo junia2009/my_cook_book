@@ -226,9 +226,6 @@ function exit() {
             <button @click="exit">終了</button>
           </div>
           <small v-if="hint">{{ hint }}</small>
-          <p class="portion-note" v-if="people !== d.servings">
-            材料は{{ people }}人分。手順は元の{{ d.servings }}人分です。
-          </p>
           <div class="instruction-page" aria-live="polite">
             <div class="step-context before" v-if="n > 0">
               <span>前の手順</span>
@@ -314,9 +311,6 @@ function exit() {
           元に戻す
         </button>
       </div>
-      <small v-if="people !== d.servings"
-        >材料のみ換算中。手順は元の{{ d.servings }}人分です。</small
-      >
       <label class="row line check" v-for="(i, n) in d.ingredients"
         ><input type="checkbox" v-model="checks" :value="n" /><span>{{
           i.name
