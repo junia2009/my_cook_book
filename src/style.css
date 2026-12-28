@@ -508,6 +508,9 @@ h1 {
   border-bottom: 1px solid var(--ink);
   padding-bottom: 8px;
 }
+.contents h3 small {
+  white-space: nowrap;
+}
 .contents h3 {
   margin: 0 auto 0 0;
 }
@@ -1517,5 +1520,104 @@ textarea {
 @media (max-height: 480px) {
   .edithead {
     position: static;
+  }
+}
+
+.ingredient-switch,
+.chosen-food {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.ingredient-switch {
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.ingredient-switch button,
+.chosen-food button {
+  padding: 4px 0;
+  color: var(--green);
+  font-size: 14px;
+  gap: 6px;
+}
+.ingredient-switch button + button,
+.chosen-food button {
+  color: var(--red);
+}
+.ingredient-switch svg:last-child,
+.chosen-food svg {
+  width: 16px;
+  height: 16px;
+}
+.ingredient-switch [aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
+}
+#ingredient-index {
+  border-block: 1px solid var(--line);
+  padding-block: 6px 10px;
+}
+#ingredient-index p {
+  margin: 4px 0;
+  color: #675f50;
+  font-size: 14px;
+}
+.food-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
+  column-gap: 20px;
+  overflow-y: auto;
+  max-height: min(28svh, 190px);
+  overscroll-behavior: contain;
+}
+.food-list button {
+  justify-content: space-between;
+  text-align: left;
+  padding: 6px 3px;
+  gap: 6px;
+  border-bottom: 1px dotted var(--line);
+  font-weight: 500;
+}
+.food-list small {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.matched-food {
+  display: block;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.65;
+  margin: 6px 0;
+}
+.ingredient-switch + .cats,
+#ingredient-index + .cats {
+  margin-top: 0;
+}
+@media (max-width: 450px) {
+  .food-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+  .food-list button {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ingredient-switch svg:last-child {
+    transition: transform 0.18s ease-out;
+  }
+  #ingredient-index {
+    animation: appear 0.16s ease-out;
+  }
+}
+@media (max-width: 370px) {
+  .contents h3 {
+    font-size: 17px;
+    letter-spacing: 0;
+  }
+  .contents select {
+    margin-right: 2px;
+    width: 7em;
   }
 }

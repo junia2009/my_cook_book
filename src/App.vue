@@ -10,6 +10,8 @@ import {
   ChevronRight,
   ChevronLeft,
   Search,
+  Carrot,
+  X,
   UsersRound,
   Settings,
   PenLine,
@@ -17,6 +19,7 @@ import {
 } from "@lucide/vue";
 import { client, rpc, type Entry, type Book } from "./api";
 import { turn, stopTurn, reduced } from "./motion";
+import { indexBook, search, terms, normalize } from "./search";
 import { quantity } from "./amount";
 import Print from "./Print.vue";
 import Pager from "./Pager.vue";
@@ -60,28 +63,42 @@ const categories = computed(() => [
   ...new Set(active.value.map((r) => r.data.category).filter(Boolean)),
 ]);
 const numberTag = (i: number) => String(i + 1).padStart(2, "0");
-const normalize = (s: string) => s.normalize("NFKC").toLowerCase();
+const ingredientsOnly = ref(false);
+const selected = ref<{ key: string; name: string }[]>([]);
+const indexed = computed(() => indexBook(active.value));
+const tokens = computed(() => terms(keyword.value));
+const found = computed(() =>
+  search(
+    indexed.value,
+    tokens.value,
+    selected.value.map((v) => v.key),
+    ingredientsOnly.value,
+    category.value,
+  ),
+);
+function clearSearch() {
+  keyword.value = category.value = "";
+  selected.value = [];
+}
+function addIngredient(key: string, name: string) {
+  selected.value.push({ key, name });
+  keyword.value = keyword.value
+    .split(/[\s,、，]+/)
+    .filter((term) => term && !key.includes(normalize(term)))
+    .join(" ");
+}
+function changeSearch() {
+  ingredientsOnly.value = !ingredientsOnly.value;
+  selected.value = [];
+}
 const shown = computed(() =>
-  active.value
-    .filter(({ data: d }) => {
-      const hay = normalize(
-        [d.title, ...d.ingredients.map((i) => i.name)].join(" "),
-      );
-      return (
-        (!category.value || d.category === category.value) &&
-        normalize(keyword.value)
-          .trim()
-          .split(/\s+/)
-          .every((k) => hay.includes(k))
-      );
-    })
-    .sort((a, b) =>
-      sort.value === "title"
-        ? a.data.title.localeCompare(b.data.title, "ja")
-        : sort.value === "time"
-          ? (a.data.minutes || Infinity) - (b.data.minutes || Infinity)
-          : 0,
-    ),
+  [...found.value.results].sort((a, b) =>
+    sort.value === "title"
+      ? a.data.title.localeCompare(b.data.title, "ja")
+      : sort.value === "time"
+        ? (a.data.minutes || Infinity) - (b.data.minutes || Infinity)
+        : 0,
+  ),
 );
 let indexY = 0,
   shelfY = 0,
@@ -104,7 +121,9 @@ function reset() {
   book.value = undefined;
   entry.value = undefined;
   entries.value = [];
-  keyword.value = category.value = newName.value = rename.value = "";
+  clearSearch();
+  ingredientsOnly.value = false;
+  newName.value = rename.value = "";
 }
 function clear() {
   epoch++;
@@ -602,8 +621,12 @@ onMounted(() => {
             ><Search /><input
               type="search"
               v-model="keyword"
-              placeholder="料理名・材料で探す"
-              aria-label="料理名・材料で探す"
+              :placeholder="
+                ingredientsOnly ? '例　鶏肉 玉ねぎ' : '料理名・材料で探す'
+              "
+              :aria-label="
+                ingredientsOnly ? '材料名で探す' : '料理名・材料で探す'
+              "
           /></label>
           <button
             v-if="book.role !== 'read'"
@@ -613,6 +636,50 @@ onMounted(() => {
             <PenLine />レシピを書く
           </button>
         </div>
+        <div v-if="active.length" class="ingredient-switch">
+          <button
+            aria-controls="ingredient-index"
+            :aria-expanded="ingredientsOnly"
+            @click="changeSearch"
+          >
+            <Carrot />材料から探す<ChevronRight />
+          </button>
+          <button
+            v-if="selected.length || keyword || category"
+            @click="clearSearch"
+          >
+            条件をクリア
+          </button>
+        </div>
+        <section
+          id="ingredient-index"
+          v-if="ingredientsOnly && active.length"
+          aria-label="材料の索引"
+        >
+          <p>
+            選んだ材料をすべて使う料理を表示します。入力はスペースで区切れます。
+          </p>
+          <div class="chosen-food" v-if="selected.length">
+            <button
+              v-for="(item, i) in selected"
+              :key="item.key"
+              :aria-label="item.name + 'を外す'"
+              @click="selected.splice(i, 1)"
+            >
+              {{ item.name }}<X />
+            </button>
+          </div>
+          <div class="food-list" v-if="found.choices.length">
+            <button
+              v-for="item in found.choices"
+              :key="item.key"
+              :aria-label="item.name + 'を選ぶ'"
+              @click="addIngredient(item.key, item.name)"
+            >
+              <span>{{ item.name }}</span><small>{{ item.count }}品</small>
+            </button>
+          </div>
+        </section>
         <nav ref="tabs" class="cats" aria-label="分類" v-if="categories.length">
           <button :aria-pressed="category === ''" @click="filter('', $event)">
             すべて
@@ -628,8 +695,8 @@ onMounted(() => {
         </nav>
         <div class="contents" v-if="active.length">
           <h3>
-            {{ keyword || category ? "検索結果" : "目次" }}
-            <small>{{ shown.length }}品</small>
+            {{ keyword || category || selected.length ? "検索結果" : "目次" }}
+            <small aria-live="polite">{{ shown.length }}品</small>
           </h3>
           <select v-model="sort" aria-label="並び順">
             <option value="recent">更新順</option>
@@ -685,7 +752,10 @@ onMounted(() => {
                 ><i>{{ numberTag(i) }}</i> {{ r.data.category }}</span
               >
               <b>{{ r.data.title }}</b>
-              <span class="summary"
+              <span v-if="found.matches.has(r.id)" class="matched-food">{{
+                found.matches.get(r.id)?.join("、")
+              }}</span>
+              <span v-else class="summary"
                 >{{
                   r.data.ingredients
                     .slice(0, 4)
@@ -714,7 +784,7 @@ onMounted(() => {
                 : "最初の一品を、この本に。"
             }}
           </h3>
-          <button v-if="active.length" @click="keyword = category = ''">
+          <button v-if="active.length" @click="clearSearch">
             検索条件を解除
           </button>
           <p v-else>
