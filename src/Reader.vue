@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onUnmounted, nextTick } from "vue";
+import { watch, ref, computed, onUnmounted, nextTick } from "vue";
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,7 +10,7 @@ import {
   BookOpen,
   Sun,
 } from "@lucide/vue";
-import { useSwipe } from "./swipe";
+import Pager from "./Pager.vue";
 import { reduced } from "./motion";
 import Print from "./Print.vue";
 import Photo from "./Photo.vue";
@@ -25,7 +25,8 @@ const props = defineProps<{
   saved?: { people: number; checks: number[] };
 }>();
 const emit = defineEmits<{
-  browse: [by: number, people: number, checks: number[]];
+  browse: [by: number];
+  progress: [people: number, checks: number[]];
   back: [];
   edit: [];
   reload: [];
@@ -39,7 +40,8 @@ const people = ref(props.saved?.people ?? d.value.servings),
 const wanted = ref(false),
   awake = ref(false),
   hint = ref("");
-const forward = ref(true);
+const stepsPager = ref<{ turn: (by: number) => void }>();
+watch([people, checks], ([p, c]) => emit("progress", p, c));
 const tray = ref<HTMLElement>();
 const pageNo = computed(() => (index.value < 0 ? props.position : index.value));
 function canMove(by: number) {
@@ -52,11 +54,8 @@ function canMove(by: number) {
   );
 }
 function move(by: number) {
-  if (!canMove(by)) return;
-  if (index.value < 0) emit("browse", by, people.value, checks.value);
-  else jump(index.value + by);
+  if (canMove(by)) emit("browse", by);
 }
-const { pull, begin, drag, finish, cancel } = useSwipe(canMove, move);
 function outside(event: MouseEvent) {
   const box = tray.value?.getBoundingClientRect();
   if (
@@ -130,9 +129,7 @@ function end() {
   nextTick(() => window.scrollTo(0, 0));
 }
 function jump(n: number) {
-  forward.value = n > index.value;
   index.value = n;
-  materials.value = false;
   nextTick(() => window.scrollTo(0, 0));
 }
 document.addEventListener("visibilitychange", light);
@@ -145,27 +142,7 @@ function exit() {
 }
 </script>
 <template>
-  <div
-    class="reader"
-    @touchstart.passive="begin"
-    @touchmove.passive="drag"
-    @touchend.passive="finish"
-    @touchcancel="cancel"
-  >
-    <span
-      v-if="pull"
-      aria-hidden="true"
-      class="leaf-tab"
-      :class="{ left: pull < 0 }"
-      :style="{
-        opacity: 0.45 + 0.55 * Math.abs(pull),
-        transform:
-          'translateX(' + (1 - Math.abs(pull)) * Math.sign(pull) * 40 + '%)',
-      }"
-    >
-      <ChevronLeft v-if="pull < 0" />{{ pageNo + 1 + Math.sign(pull)
-      }}<ChevronRight v-if="pull > 0" />
-    </span>
+  <div class="reader" :class="{ cooking: index >= 0 }">
     <aside v-if="latest.version !== entry.version">
       新しい版があります。<button @click="emit('reload')">最新版を開く</button>
     </aside>
@@ -244,26 +221,31 @@ function exit() {
         材料は<span class="measure" :key="people">{{ people }}人分</span
         >。手順は元の{{ d.servings }}人分です。
       </p>
-      <div
-        :key="index"
-        class="instruction-page"
-        :class="{ previous: !forward }"
-        aria-live="polite"
+      <Pager
+        ref="stepsPager"
+        steps
+        :position="index"
+        :total="d.steps.length"
+        :key-at="(n) => n"
+        @change="jump"
+        v-slot="{ n }"
       >
-        <Photo
-          v-if="d.steps[index].photo"
-          :path="d.steps[index].photo"
-          :alt="'手順' + (index + 1)"
-        />
-        <p class="instruction">{{ d.steps[index].text }}</p>
-      </div>
+        <div class="instruction-page" aria-live="polite">
+          <Photo
+            v-if="d.steps[n].photo"
+            :path="d.steps[n].photo"
+            :alt="'手順' + (n + 1)"
+          />
+          <p class="instruction">{{ d.steps[n].text }}</p>
+        </div>
+      </Pager>
       <nav class="controls">
-        <button :disabled="!index" @click="jump(index - 1)">
+        <button :disabled="!index" @click="stepsPager?.turn(-1)">
           <ChevronLeft />前へ</button
         ><button @click="showMaterials"><BookOpen />材料</button
         ><button
           class="primary"
-          @click="index === d.steps.length - 1 ? end() : jump(index + 1)"
+          @click="index === d.steps.length - 1 ? end() : stepsPager?.turn(1)"
         >
           {{ index === d.steps.length - 1 ? "完了" : "次へ" }}<ChevronRight />
         </button>
