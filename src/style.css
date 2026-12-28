@@ -81,7 +81,6 @@ header,
 .tools,
 .contents,
 .controls,
-.cookprogress,
 .editorbook,
 .meta,
 .manage,
@@ -792,39 +791,174 @@ input[type="checkbox"] {
 .memo p {
   line-height: 29px;
 }
-.instruction {
-  font-size: clamp(22px, 3vw, 32px);
-  margin-bottom: 110px;
+/* The controls take their natural height. The rest is one sheet. */
+main.detail:has(.reader.cooking) {
+  padding-block: 0;
+  min-height: 0;
 }
-.controls {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: var(--paper);
-  border-top: 1px solid var(--line);
-  padding: 14px max(3vw, (100vw - 680px)/2)
-    calc(14px + env(safe-area-inset-bottom));
-  gap: 2px;
+.reader.cooking {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
 }
-.cookprogress {
-  gap: 18px;
-  font: 600 25px var(--serif);
-  color: var(--green);
-}
-progress {
-  accent-color: var(--green);
+.reader.cooking .step-deck {
   flex: 1;
-  min-width: 0;
-  height: 10px;
+  min-height: 0;
+}
+.step-deck > .leaf {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.cook-sheet {
+  min-height: 100%;
+  padding: clamp(8px, 2vh, 26px) var(--gutter) 0;
+  display: flex;
+  flex-direction: column;
+}
+.cook-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 3px double #867e65;
+}
+.cook-heading strong {
+  flex: 1;
+  font: 600 clamp(17px, 2.2vw, 25px)/1.45 var(--serif);
+  color: var(--red);
+}
+.cook-heading button {
+  flex-shrink: 0;
 }
 .light {
-  margin: 14px 0;
   border: 1px solid var(--line);
 }
 .light[aria-pressed="true"] {
   background: var(--green);
   color: white;
+}
+.portion-note {
+  font-size: 14px;
+  margin: 8px 0 0;
+  color: #675f50;
+}
+.instruction-page {
+  width: min(100%, 780px);
+  margin: auto;
+  padding-block: clamp(18px, 3dvh, 46px);
+}
+.current-step {
+  padding-block: clamp(30px, 10dvh, 144px);
+}
+.current-step:has(img, .loading),
+.current-step:has(.instruction:not(.brief)) {
+  padding-block: clamp(16px, 3dvh, 48px);
+}
+.step-count {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font: 600 clamp(18px, 2.2vw, 26px) var(--serif);
+  color: var(--green);
+}
+.step-count b {
+  font:
+    normal clamp(52px, 8vw, 90px)/1 Georgia,
+    serif;
+  font-variant-numeric: lining-nums;
+}
+.step-count span {
+  font:
+    normal clamp(19px, 2.4vw, 28px) Georgia,
+    serif;
+  color: #76674c;
+}
+.instruction {
+  font-size: clamp(22px, 3vw, 36px);
+  line-height: 1.65;
+  margin: 20px 0 0;
+  line-break: strict;
+}
+.instruction.brief {
+  font: 600 clamp(28px, 4.7vw, 54px)/1.55 var(--serif);
+  text-wrap: balance;
+}
+.step-context {
+  color: #645b4b;
+  display: flex;
+  gap: clamp(12px, 3vw, 32px);
+  align-items: baseline;
+}
+.step-context span {
+  font: 600 clamp(14px, 1.6vw, 18px) var(--serif);
+  flex: none;
+}
+.step-context p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: clamp(16px, 2.2vw, 24px);
+  margin: 0;
+  line-height: 1.6;
+  white-space: normal;
+}
+.before {
+  padding-bottom: clamp(15px, 3vh, 40px);
+  border-bottom: 1px solid var(--line);
+}
+.after {
+  padding-top: clamp(15px, 3vh, 40px);
+  border-top: 1px solid var(--line);
+}
+.cook-sheet progress {
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  background: var(--line);
+  border: 0;
+  accent-color: var(--green);
+}
+.cook-sheet progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.cook-sheet progress::-webkit-progress-value {
+  background: var(--green);
+}
+.cook-sheet progress::-moz-progress-bar {
+  background: var(--green);
+}
+.controls {
+  background: var(--paper);
+  padding: 14px max(3vw, (100% - 680px)/2)
+    calc(14px + env(safe-area-inset-bottom));
+  gap: 2px;
+}
+@media (max-width: 620px) {
+  .light span {
+    display: none;
+  }
+  .cook-heading {
+    padding-bottom: 6px;
+  }
+  .step-context p {
+    -webkit-line-clamp: 1;
+  }
+}
+@media (max-height: 540px) {
+  .step-context {
+    display: none;
+  }
+  .instruction-page {
+    padding: 0;
+  }
+  .controls {
+    padding-block: 6px calc(6px + env(safe-area-inset-bottom));
+  }
 }
 .editorbook {
   font-size: 14px;
