@@ -130,7 +130,7 @@ function exit() {
     </div>
 
     <div class="spread">
-      <div class="front">
+      <div class="front" :class="{ 'with-photo': !!d.cover }">
         <Photo v-if="d.cover" :path="d.cover" :alt="d.title" /><Print v-else />
       </div>
       <div class="description">
