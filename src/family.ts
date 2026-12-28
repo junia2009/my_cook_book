@@ -3,9 +3,9 @@ import { memoClient } from "./shopping";
 const key = import.meta.env.VITE_SHOPPING_FIREBASE_KEY,
   project = import.meta.env.VITE_SHOPPING_FIREBASE_PROJECT;
 let google = "";
-// 通知の送信役は家族めものリポジトリにある（supabase/functions/push）
+// 通知の送信役は家族めものリポジトリにある（supabase/functions/push。公開 URL の slug は bright-responder）
 const pushUrl = new URL(
-  "/functions/v1/push",
+  "/functions/v1/bright-responder",
   import.meta.env.VITE_SUPABASE_URL || location.origin,
 ).href;
 const memo = key && project ? memoClient(key, project, pushUrl) : undefined;
