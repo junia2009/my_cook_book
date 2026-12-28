@@ -207,6 +207,11 @@ with sync_playwright() as p:
         delay = True
         for i in range(8):
             data = dict(recipes[0]["data"], title=f"生姜と新玉ねぎの香ばしい炊き込みごはん {i}", cover="", thumb="")
+            if i == 0:
+                data["ingredients"] = data["ingredients"] + [
+                    dict(data["ingredients"][0], name=name)
+                    for name in ["卵", "みりん", "しょうゆ", "玉ねぎ", "砂糖", "酒"]
+                ]
             recipes.append(dict(recipes[0], id=str(i), data=data))
         page.add_init_script("""window.trace=[];
           function sample(){
@@ -288,6 +293,22 @@ with sync_playwright() as p:
         page.emulate_media(reduced_motion="no-preference")
         print("swipe ok")
         click("目次")
+        click("材料から探す")
+        query = page.get_by_label("材料名で探す")
+        query.fill("鶏肉　タマネギ")
+        assert page.locator(".recipe").count() == 1
+        assert page.locator(".matched-food").inner_text() == "鶏肉、玉ねぎ"
+        query.fill("")
+        page.get_by_label("鶏肉を選ぶ").click()
+        page.get_by_label("玉ねぎを選ぶ").click()
+        check()
+        page.locator(".recipe").click()
+        click("目次")
+        page.get_by_label("玉ねぎを外す").click()
+        assert page.locator(".recipe").count() == 9
+        click("条件をクリア")
+        click("材料から探す")
+        print("ingredients ok")
         page.locator(".gallery .picture img").first.wait_for()
         last = page.locator(".recipe").last
         last.scroll_into_view_if_needed()
