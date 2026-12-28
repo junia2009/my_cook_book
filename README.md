@@ -16,7 +16,7 @@ Node.js 24 を使います。npm ci、npm test を順に実行します。npm ru
 ## 接続設定
 
 1. 専用の Supabase プロジェクトで [Google 認証](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) のみを有効にし、匿名、メール、他のプロバイダーは無効化します。Google 側に Supabase の認証コールバック URL を登録します。Auth の Site URL とリダイレクト許可先にアプリの正確な HTTPS URL（末尾の / を含む）を設定します。開発時は localhost の対象 URL も登録します。
-2. [マイグレーション](supabase/migrations/202612280001_cookbook.sql) を新規 DB に適用します。cookbook スキーマは Data API に公開しません。専用の非公開バケットを作成します。既存の広範囲な Storage ポリシーと混在させないでください。
+2. [マイグレーション](supabase/migrations) をファイル名順に新規 DB に適用します。cookbook と cookbook_api スキーマは Data API に公開しません。専用の非公開バケットを作成します。既存の広範囲な Storage ポリシーと混在させないでください。
 3. SQL Editor で下記のダミーアドレスを作成者の Google メールに替えて実行します。実アドレスは Git に保存しません。招待されるだけの人は登録不要です。作成者リストから外しても既存の所有権は残ります。
 
 ```sql

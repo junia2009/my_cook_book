@@ -8,6 +8,10 @@ select
     and not has_schema_privilege('authenticated','cookbook','USAGE') as no_direct_access,
   not has_function_privilege('anon','public.cook(text,jsonb)','EXECUTE')
     and has_function_privilege('authenticated','public.cook(text,jsonb)','EXECUTE') as authenticated_rpc,
+  not exists(select from pg_proc where oid='public.cook(text,jsonb)'::regprocedure and prosecdef)
+    and not has_schema_privilege('anon','cookbook_api','USAGE')
+    and has_schema_privilege('authenticated','cookbook_api','USAGE')
+    and to_regprocedure('public.can_read_photo(text)') is null as private_implementations,
   not has_function_privilege('anon','public.cook_cleanup(text[])','EXECUTE')
     and not has_function_privilege('authenticated','public.cook_cleanup(text[])','EXECUTE')
     and has_function_privilege('service_role','public.cook_cleanup(text[])','EXECUTE') as cleanup_restricted,

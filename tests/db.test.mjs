@@ -1,5 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 test("ownership, invitations, editing, history, photo policy and revocation", async () => {
@@ -10,9 +10,11 @@ create table auth.identities(user_id uuid,provider text,identity_data jsonb);
 create function auth.uid() returns uuid language sql as $$select current_setting('app.uid')::uuid$$;
 create table storage.objects(name text,bucket_id text,metadata jsonb);create table storage.buckets(id text,name text,public boolean,file_size_limit int,allowed_mime_types text[]);
 alter table storage.objects enable row level security;grant usage on schema storage to authenticated; grant select on storage.objects to authenticated;`);
-  await db.exec(
-    readFileSync("supabase/migrations/202612280001_cookbook.sql", "utf8"),
-  );
+  for (const file of readdirSync("supabase/migrations")
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
+    await db.exec(readFileSync("supabase/migrations/" + file, "utf8"));
+  }
   const [A, B, C] = Array.from({ length: 3 }, () => crypto.randomUUID());
   for (const id of [A, B, C]) {
     await db.query("insert into auth.users values($1,$2,'{}')", [
