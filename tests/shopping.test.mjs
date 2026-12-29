@@ -36,10 +36,12 @@ test("send only picked ingredients with adjusted amounts", () => {
   assert.equal(shoppingSource({ ...recipe, servings: 0 }, 0), "肉じゃが #1");
 });
 test("append to the newest list that still has something to buy", () => {
+  let mark = { shopping: { booleanValue: true } };
   const list = (name, createTime, ...done) => ({
     name,
     createTime,
     fields: {
+      ...mark,
       items: {
         mapValue: {
           fields: Object.fromEntries(
@@ -66,4 +68,17 @@ test("append to the newest list that still has something to buy", () => {
   ];
   assert.equal(openList(docs).name, "open");
   assert.equal(openList(docs.slice(2)), undefined);
+  // 手書きのメモは、題名が買い物で、未チェックの項目があるものだけ
+  const titled = (title, ...done) => {
+    mark = { title: { stringValue: title } };
+    return list(title, "2026-02-01", ...done);
+  };
+  for (const title of ["買い物", "年末の買物", "買うもの"])
+    assert.equal(openList([...docs, titled(title, false)]).name, title);
+  for (const doc of [
+    titled("旅行", false),
+    titled("買い物"),
+    titled("買い物", true),
+  ])
+    assert.equal(openList([...docs, doc]).name, "open");
 });

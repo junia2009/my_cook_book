@@ -43,11 +43,20 @@ const itemsOf = (doc: Doc) =>
     (i) => i.mapValue?.fields ?? {},
   );
 
+// 手書きのメモも、題名が買い物なら買い物リストとして扱う
+const isShopping = (doc: Doc) =>
+  !!doc.fields?.shopping?.booleanValue ||
+  /買い?物|買いもの|買う(物|もの)|かいもの/.test(
+    doc.fields?.title?.stringValue ?? "",
+  );
+
 // 買い残しのあるリストのうち最新のもの。家族めもの findOpenShopping と同じ条件。
 export function openList(docs: Doc[]) {
   return docs
-    .filter((d) =>
-      itemsOf(d).some((i) => i.text?.stringValue && !i.done?.booleanValue),
+    .filter(
+      (d) =>
+        isShopping(d) &&
+        itemsOf(d).some((i) => i.text?.stringValue && !i.done?.booleanValue),
     )
     .sort((a, b) => b.createTime.localeCompare(a.createTime))[0];
 }
@@ -164,13 +173,15 @@ export function memoClient(
       {
         structuredQuery: {
           from: [{ collectionId: "memos" }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: "shopping" },
-              op: "EQUAL",
-              value: { booleanValue: true },
-            },
+          select: {
+            fields: ["title", "shopping", "items"].map((fieldPath) => ({
+              fieldPath,
+            })),
           },
+          orderBy: [
+            { field: { fieldPath: "createdAt" }, direction: "DESCENDING" },
+          ],
+          limit: 100,
         },
       },
       token,
@@ -212,12 +223,17 @@ export function memoClient(
       ? {
           update: {
             name: target.name,
-            fields: { items: map(items), readBy },
+            fields: {
+              items: map(items),
+              readBy,
+              shopping: { booleanValue: true },
+            },
           },
           updateMask: {
             fieldPaths: [
               ...draft.items.map(([id]) => `items.\`${id}\``),
               "readBy",
+              "shopping",
             ],
           },
           updateTransforms: [now("updatedAt")],
