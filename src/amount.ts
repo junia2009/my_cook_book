@@ -3,6 +3,7 @@ export type Ingredient = {
   amount: string;
   unit: string;
   scale: boolean;
+  group?: string;
 };
 export function quantity(i: Ingredient, base: number, people: number) {
   const raw = i.amount.trim(),

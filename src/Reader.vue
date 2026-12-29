@@ -16,6 +16,7 @@ import Print from "./Print.vue";
 import Photo from "./Photo.vue";
 import Shopping from "./Shopping.vue";
 import { quantity } from "./amount";
+import { heading, sections } from "./ingredients";
 import type { Entry, Role } from "./api";
 const props = defineProps<{
   entry: Entry;
@@ -312,14 +313,23 @@ function exit() {
           元に戻す
         </button>
       </div>
-      <label class="row line check" v-for="(i, n) in d.ingredients"
-        ><input type="checkbox" v-model="checks" :value="n" /><span>{{
-          i.name
-        }}</span
-        ><b :key="people" class="measure">{{
-          quantity(i, d.servings, people)
-        }}</b></label
+      <div
+        v-for="g in sections(d.ingredients)"
+        :key="g.name"
+        :class="{ bundle: g.name }"
+        :role="g.name ? 'group' : undefined"
+        :aria-label="g.name || undefined"
       >
+        <h4 v-if="g.name">{{ heading(g.name) }}</h4>
+        <label class="row line check" v-for="{ i, n } in g.items" :key="n"
+          ><input type="checkbox" v-model="checks" :value="n" /><span>{{
+            i.name
+          }}</span
+          ><b :key="people" class="measure">{{
+            quantity(i, d.servings, people)
+          }}</b></label
+        >
+      </div>
     </component>
     <template v-if="index < 0">
       <Shopping :recipe="d" :people="people" />
@@ -351,7 +361,8 @@ function exit() {
             }}分
           </p>
           <p v-for="i in entry.previous.ingredients">
-            {{ i.name }}　{{ i.amount }}{{ i.unit }}
+            {{ heading(i.group ?? "") }} {{ i.name }}　{{ i.amount
+            }}{{ i.unit }}
           </p>
           <section v-for="s in entry.previous.steps">
             <Photo v-if="s.photo" :path="s.photo" alt="以前の手順" />

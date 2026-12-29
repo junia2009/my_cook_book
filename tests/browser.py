@@ -149,7 +149,7 @@ with sync_playwright() as p:
         page.get_by_label("何人分").fill("2")
         page.get_by_placeholder("材料名").fill("鶏肉")
         page.get_by_placeholder("分量").fill("300")
-        page.get_by_placeholder("単位").fill("g")
+        page.get_by_label("単位", exact=True).select_option("g")
         page.locator("input[type=file]").first.set_input_files("public/teriyaki.webp")
         page.locator('img[alt="選択中の完成写真"]').wait_for()
         page.get_by_placeholder("作り方を書く").fill("焼く")
@@ -381,6 +381,64 @@ with sync_playwright() as p:
         picker.select_option("副菜")
         assert picker.input_value() == "副菜"
         print("category edit ok")
+        # Old free-form units survive, and seasonings move into named groups.
+        page.set_viewport_size(dict(width=390, height=844))
+        foods = page.locator("[data-row]")
+        unit = page.get_by_label("単位", exact=True)
+        amount = page.get_by_label("分量")
+        bundle = page.get_by_label("まとまり", exact=True)
+        for _ in range(foods.count() - 1):
+            page.get_by_role("button", name="削除", exact=True).last.click()
+        foods.first.fill("鶏肉")
+        amount.first.fill("300")
+        unit.first.select_option("g")
+
+        def add(button, name, value, choice):
+            click(button)
+            row = page.locator(".line", has=page.locator("[data-row]:focus"))
+            row.get_by_label("材料名").fill(name)
+            row.get_by_label("単位", exact=True).select_option(choice)
+            if value:
+                row.get_by_label("分量").fill(value)
+
+        add("材料を追加", "しょうゆ", "1/2", "大さじ")
+        add("材料を追加", "塩", "", "少々")
+        add("材料を追加", "にんにく", "1", "自分で入力")
+        page.get_by_label("単位を入力").fill("かけ")
+        bundle.nth(1).select_option("＋ 新しいまとまり")
+        page.get_by_label("まとまりの名前").wait_for()
+        assert page.get_by_label("まとまりの名前").input_value() == "A"
+        add("Aに材料を追加", "みりん", "1", "大さじ")
+        click("まとまりを追加")
+        page.get_by_label("まとまりの名前").last.fill("たれ")
+        bundle.nth(1).select_option("たれ")
+        for width in (320, 390):
+            page.set_viewport_size(dict(width=width, height=844))
+            check()
+        # The tools stay beside the checkbox on a phone.
+        first = page.locator(".line").first
+        assert abs(first.locator(".check").bounding_box()["y"] - first.locator(".row-tools").bounding_box()["y"]) < 12
+        click("この料理本に保存")
+        page.locator(".description").wait_for()
+        saved = recipes[0]["data"]["ingredients"]
+        assert [(i["name"], i["amount"], i["unit"], i.get("group")) for i in saved] == [
+            ("鶏肉", "300", "g", None),
+            ("にんにく", "1", "かけ", None),
+            ("しょうゆ", "1/2", "大さじ", "A"),
+            ("みりん", "1", "大さじ", "A"),
+            ("塩", "少々", "", "たれ"),
+        ], saved
+        assert page.locator(".pantry h4").all_inner_texts() == ["（A）", "たれ"]
+        page.get_by_label("みりん").check()
+        assert page.locator(".pantry h3 small").inner_text() == "1 / 5"
+        check()
+        # Editing again shows the same choices; removing a frame keeps its food.
+        click("編集")
+        assert unit.evaluate_all("l=>l.map(e=>e.value)") == ["g", "custom", "大さじ", "大さじ", "少々"]
+        assert page.get_by_label("単位を入力").input_value() == "かけ"
+        page.get_by_role("button", name="枠を外す").first.click()
+        assert foods.count() == 5 and bundle.nth(3).input_value() == "0"
+        print("groups ok")
     except Exception:
         print(page.locator("body").inner_text()[:450])
         raise

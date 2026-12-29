@@ -5,6 +5,8 @@ import { rpc, upload, type Entry, type Recipe } from "./api";
 import { categories } from "./categories";
 import Print from "./Print.vue";
 import Photo from "./Photo.vue";
+import Ingredients from "./Ingredients.vue";
+import { heading } from "./ingredients";
 const props = defineProps<{ book: string; entry?: Entry; latest?: Entry }>();
 const emit = defineEmits<{ saved: [id: string]; cancel: []; reload: [] }>();
 const ingredient = () => ({ name: "", amount: "", unit: "", scale: true });
@@ -105,7 +107,7 @@ async function save() {
           <summary>最新版を見る</summary>
           <h3>{{ latest.data.title }}</h3>
           <p v-for="i in latest.data.ingredients">
-            {{ i.name }} {{ i.amount }}{{ i.unit }}
+            {{ heading(i.group ?? "") }} {{ i.name }} {{ i.amount }}{{ i.unit }}
           </p>
           <p v-for="s in latest.data.steps">{{ s.text }}</p>
           {{ latest.data.memo }}
@@ -174,40 +176,10 @@ async function save() {
         <small>人数・時間は未設定なら 0 のままで保存できます。</small>
       </section>
       <h3><i>01</i>材料</h3>
-      <small>数字・小数・分数（1/2）は人数に合わせて換算します。</small>
-      <div class="line" v-for="(i, n) in data.ingredients" :key="n">
-        <div class="ingredients">
-          <input
-            v-model.trim="i.name"
-            required
-            placeholder="材料名"
-            aria-label="材料名"
-          /><input
-            v-model.trim="i.amount"
-            required
-            placeholder="分量"
-            aria-label="分量"
-          /><input v-model.trim="i.unit" placeholder="単位" aria-label="単位" />
-        </div>
-        <div class="row">
-          <label class="check"
-            ><input type="checkbox" v-model="i.scale" />人数に合わせる</label
-          ><button
-            type="button"
-            v-if="data.ingredients.length > 1"
-            @click="data.ingredients.splice(n, 1)"
-          >
-            削除
-          </button>
-        </div>
-      </div>
-      <button
-        type="button"
-        v-if="data.ingredients.length < 100"
-        @click="data.ingredients.push(ingredient())"
+      <small
+        >数字・小数・分数（1/2）は人数に合わせて換算します。合わせ調味料などは、まとまりにすると手順に「Aを混ぜる」と書けます。</small
       >
-        <Plus />材料を追加
-      </button>
+      <Ingredients v-model="data.ingredients" />
       <h3><i>02</i>作り方</h3>
       <div class="line stepinput" v-for="(s, n) in data.steps" :key="keys[n]">
         <div class="row">
