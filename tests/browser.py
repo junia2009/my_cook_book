@@ -439,6 +439,59 @@ with sync_playwright() as p:
         page.get_by_role("button", name="枠を外す").first.click()
         assert foods.count() == 5 and bundle.nth(3).input_value() == "0"
         print("groups ok")
+        # Long press on the grip reorders; a flick does not. Frames can be crossed.
+        page.set_viewport_size(dict(width=390, height=844))
+        names = lambda: foods.evaluate_all("l=>l.map(e=>e.value)")
+        grips = page.locator(".grip")
+        cdp = page.context.new_cdp_session(page)
+
+        def finger(kind, x=0, y=0):
+            points = [] if kind == "touchEnd" else [dict(x=x, y=y)]
+            cdp.send("Input.dispatchTouchEvent", dict(type=kind, touchPoints=points))
+
+        def drag(source, y, hold=260, settle=0):
+            box = grips.nth(source).bounding_box()
+            x, y0 = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            finger("touchStart", x, y0)
+            page.wait_for_timeout(hold)
+            for n in range(1, 7):
+                finger("touchMove", x, y0 + (y - y0) * n / 6)
+                page.wait_for_timeout(20)
+            page.wait_for_timeout(settle)
+            check()
+            finger("touchEnd")
+            page.wait_for_timeout(120)
+
+        def top(row):
+            return grips.nth(row).bounding_box()["y"]
+
+        def center(row):
+            grips.nth(row).evaluate("e=>e.scrollIntoView({block:'center'})")
+            page.wait_for_timeout(100)
+
+        assert names() == ["鶏肉", "にんにく", "しょうゆ", "みりん", "塩"]
+        center(1)
+        drag(0, top(2) - 5, hold=20)
+        assert names() == ["鶏肉", "にんにく", "しょうゆ", "みりん", "塩"]
+        center(1)
+        drag(0, top(2) - 5)
+        assert names() == ["にんにく", "鶏肉", "しょうゆ", "みりん", "塩"], names()
+        center(2)
+        drag(0, page.get_by_label("まとまりの名前").bounding_box()["y"] + 15, settle=60)
+        assert names() == ["鶏肉", "しょうゆ", "みりん", "にんにく", "塩"], names()
+        assert bundle.nth(3).evaluate("e=>e.selectedOptions[0].text.trim()") == "たれ"
+        # Holding at the edge scrolls the page, all the way back to the top.
+        center(4)
+        drag(4, 20, settle=2500)
+        assert names()[0] == "塩" and bundle.first.input_value() == "0", names()
+        grips.first.press("ArrowDown")
+        assert names()[:2] == ["鶏肉", "塩"]
+        click("この料理本に保存")
+        page.locator(".description").wait_for()
+        assert [i["name"] for i in recipes[0]["data"]["ingredients"]] == [
+            "鶏肉", "塩", "しょうゆ", "みりん", "にんにく"
+        ]
+        print("sorting ok")
     except Exception:
         print(page.locator("body").inner_text()[:450])
         raise

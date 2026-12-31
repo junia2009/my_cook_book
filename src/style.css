@@ -1056,7 +1056,34 @@ textarea {
   padding: 6px 0;
 }
 .editor .ingredients {
-  grid-template-columns: 1.5fr 0.8fr 1.2fr;
+  grid-template-columns: 28px 1.4fr 0.75fr 1.35fr;
+  gap: 8px;
+}
+.editor .grip {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  color: #746f63;
+  cursor: grab;
+  /* つまみの上ではスクロールや文字選択をさせず、並べ替えに使う */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.foods .line.dragging {
+  position: relative;
+  z-index: 2;
+  background: #fffdf6;
+  box-shadow: 0 6px 18px #29332b40;
+}
+.foods .drop-before {
+  box-shadow: 0 -3px var(--red);
+}
+.foods .drop-end > .add {
+  box-shadow:
+    0 -7px var(--paper),
+    0 -10px var(--red);
 }
 .editor .ingredients select {
   min-width: 0;
